@@ -27,3 +27,9 @@ Development checks completed: 22 Python tests, Qt 6.12.1 QML syntax parsing and 
 8. On a single device, verify that the offered hardware effects agree with OpenRGB. Try a mode with its own colours and confirm theme sync is disabled. Return to Solid colour.
 9. In Direct mode set different colours on two regions and confirm the second write leaves the first intact. Test palette updates across a theme change and verify the selection after restarting.
 10. Check the final swatch, channel endpoints, last colour recall, 150% scale and bottom padding with profiles present and absent.
+11. On a three-LED mouse select left, centre and right in turn. Set red, green and blue. Verify SDK ordering against the actual device. Tap the selected dot again and apply a gradient. Check the midpoint.
+12. Start Wave, close the panel, adjust the shell theme with follow enabled and reopen. Change speed and brightness. Disconnect and restart the server. Verify the same controller resumes. Revoke exec and verify the worker stops.
+13. Test Spectrum and Breathing on one LED. Switch to a solid colour and check there is no subsequent animation write. Try the group mouse filter, then disconnect its preferred controller and verify no fallback.
+14. Save a preset, reload the shell, restore it on its original target and verify deletion requires confirmation. Try another target and a missing zone.
+
+The Qt harness uses substitute shell controls and a process double. The separate Python session tests exercise a real SDK client against a loopback protocol fixture. Neither verifies the live shell process API or physical LEDs.

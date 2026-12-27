@@ -16,7 +16,7 @@ The tests use loopback on an ephemeral port. They do not change your lighting. K
 
 ## Review criteria
 
-- Keep hardware operations in bridge.py and scheduling in Main.qml. A second monitor must not duplicate lighting commands.
+- Keep one-shot operations in bridge.py, frame scheduling in effects.py and user intent in Main.qml. A second monitor must not duplicate lighting commands.
 - Use the shell SDK for controls and add each new label to i18n/en.json.
 - Handle revoked permissions and stale targets. Never silently expand the target to all devices.
 - Run the [live checks](docs/TESTING.md) that apply to the change. Identify any skipped checks.

@@ -14,7 +14,13 @@ Popup {
     // The shell calls this before closing; it waits until done() runs
     function startExit(cb) { done = cb; enter.stop(); leave.restart(); }
 
-    onCanScanChanged: if (canScan) ctl.refresh(false)
+    property bool managing: false
+    onCanScanChanged: {
+        if (ctl) ctl.panelOpen = canScan;
+        if (canScan) ctl.refresh(false);
+        else managing = false;
+    }
+    Component.onDestruction: if (ctl) ctl.panelOpen = false
     onVisibleChanged: { intro = 0; if (visible) enter.restart(); }
     Component.onCompleted: if (visible) enter.restart()
 
@@ -42,7 +48,16 @@ Popup {
             anchors.fill: parent
             anchors.margins: root.plugin ? root.plugin.s(16) : 0
             active: !!root.ctl
-            sourceComponent: panel
+            sourceComponent: root.managing ? presetsPage : panel
+        }
+    }
+
+    Component {
+        id: presetsPage
+        PresetPanel {
+            ctl: root.ctl
+            plugin: root.plugin
+            onBack: root.managing = false
         }
     }
 
@@ -54,11 +69,19 @@ Popup {
             readonly property var theme: root.plugin.theme
             readonly property bool ready: m.allowed && m.scopeValid   // not "busy": avoids flicker
             readonly property color chosen: m.role ? theme[m.role] : (m.custom || theme.mauve)
-            readonly property bool problem: !m.allowed || ["stale", "badResponse", "helperMissing", "blocked", "dependency", "python", "offline", "empty", "missing",
+            readonly property bool problem: !m.allowed || ["invalid", "reconnecting", "stale", "badResponse", "helperMissing", "blocked", "dependency", "python", "offline", "empty", "missing",
                 "ambiguous", "missingProfile", "partial", "failed", "unsupported"].includes(m.status)
             spacing: root.plugin.s(10)
 
             property bool mixing: false
+            property bool hsv: false
+            readonly property string activeMode: m.streamConfig ? root.tr(m.modeId) :
+                (m.device && m.device.active ? m.device.active : "")
+            function pickCustom(value) {
+                field.text = value.toUpperCase();
+                channels = [1,3,5].map(i => parseInt(value.slice(i,i+2),16));
+                m.useCustom(value);
+            }
             property string previous: ""
             property var channels: [0, 0, 0]
             function mix() {
@@ -66,7 +89,7 @@ Popup {
                 field.text = value;
                 m.useCustom(value);
             }
-            function showHex() { if (m.role) field.text = "#" + m.hex(chosen, 100).toUpperCase(); }
+            function showHex() { if (field) field.text = "#" + m.hex(chosen, 100).toUpperCase(); }
             onChosenChanged: showHex()
 
             // Header: the orb previews the colour your mouse is getting
@@ -75,6 +98,7 @@ Popup {
                 Layout.maximumHeight: root.plugin.s(48)
                 spacing: root.plugin.s(12)
                 Rectangle {
+                    visible: !body.m.threeLights
                     Layout.preferredWidth: root.plugin.s(48)
                     Layout.minimumHeight: root.plugin.s(48)
                     Layout.maximumWidth: root.plugin.s(48)
@@ -103,13 +127,22 @@ Popup {
                         color: parent.color.hslLightness > 0.45 ? "black" : "white"
                     }
                 }
+                MousePreview {
+                    visible: body.m.threeLights
+                    ctl: body.m
+                    theme: body.theme
+                    unit: root.plugin.s(48) / 48
+                }
                 ColumnLayout {
                     Layout.fillWidth: true
+                    Layout.minimumWidth: 0
                     spacing: root.plugin.s(2)
                     PluginText { text: "OpenRGB"; font.bold: true; font.pixelSize: root.plugin.s(17) }
                     PluginText {
                         Layout.fillWidth: true
                         text: body.problem ? root.tr(body.m.allowed ? body.m.status : "blocked") + (body.m.status === "partial" ? body.m.detail : "")
+                            : body.activeMode ? body.activeMode + (body.m.follow ? " · " + root.tr("following") :
+                                body.m.automatic ? " · " + root.tr("automatic") : " · " + root.tr(body.m.role || "custom"))
                             : body.m.automatic ? root.tr("automatic")
                             : body.m.follow ? root.tr("following")
                             : body.m.target === "all" ? root.tr("oneDevice")
@@ -118,9 +151,15 @@ Popup {
                         wrapMode: Text.Wrap
                         maximumLineCount: 2
                         elide: Text.ElideRight
-                        color: body.problem ? body.theme.red : body.theme.subtext0
+                        color: body.problem ? body.theme.red : body.theme.subtext1
                         font.pixelSize: root.plugin.s(11)
                     }
+                }
+                PluginIconButton {
+                    objectName: "openPresets"
+                    icon: "󰆓"
+                    Accessible.name: root.tr("looks")
+                    onClicked: root.managing = true
                 }
                 PluginIconButton {
                     icon: "󰑐"
@@ -154,7 +193,7 @@ Popup {
                     Layout.preferredWidth: root.plugin.s(158)
                     enabled: body.m.allowed && body.m.options.length > 0
                     options: [root.tr("solid")].concat(body.m.options.map(m =>
-                        m.id === "palette" ? root.tr("spread") : root.clean(m.name)))
+                        m.software ? root.tr(m.id === "palette" ? "spread" : m.id) : root.clean(m.name)))
                     placeholderText: root.tr("mode")
                     Binding on currentIndex {
                         value: !body.m.modeId ? 0 : !body.m.mode ? -1 :
@@ -171,7 +210,7 @@ Popup {
                     Layout.minimumWidth: 0
                     Layout.preferredWidth: root.plugin.s(158)
                     enabled: body.m.allowed && body.m.zones.length > 0
-                    options: [root.tr("whole")].concat(body.m.zones.map(z => root.clean(z.name)))
+                    options: [root.tr("whole")].concat(body.m.zones.map(z => root.clean(z.name).replace(/^\d+ · Mouse /, "")))
                     placeholderText: root.tr("zone")
                     Binding on currentIndex {
                         value: !body.m.zoneId ? 0 : !body.m.zone ? -1 :
@@ -186,7 +225,7 @@ Popup {
 
             PluginCard {
                 Layout.fillWidth: true
-                Layout.preferredHeight: root.plugin.s(156)
+                Layout.preferredHeight: root.plugin.s(180)
                 opacity: body.ready ? 1 : 0.45
                 enabled: body.ready
                 ColumnLayout {
@@ -249,6 +288,7 @@ Popup {
                             function openMixer() {
                                 body.channels = [body.chosen.r, body.chosen.g, body.chosen.b].map(c => Math.round(c * 255));
                                 body.previous = body.m.lastCustom;
+                                body.hsv = false;
                                 body.mixing = true;
                             }
                             Keys.onSpacePressed: openMixer()
@@ -301,16 +341,43 @@ Popup {
                         }
                         onDragFinished: body.m.commit(body.chosen)
                     }
-                    PluginInput {
+                    RowLayout {
+                        visible: body.m.dynamicMode
+                        PluginText { text: root.tr("speed") }
+                        PluginSlider {
+                            id: speed
+                            objectName: "speedSlider"
+                            accentColor: body.theme.mauve
+                            Layout.fillWidth: true
+                            from: 1
+                            to: 100
+                            stepSize: 1
+                            Binding on value { value: body.m.speed }
+                            onMoved: function(v) { if (!isDragging) body.m.setSpeed(v); }
+                            onDragFinished: body.m.setSpeed(value)
+                        }
+                        PluginText { text: Math.round(speed.value) + "%" }
+                    }
+                    RowLayout {
+                        visible: !body.m.dynamicMode
+                        PluginInput {
                         id: field
                         objectName: "hexField"
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         placeholderText: "#RRGGBB"
                         Component.onCompleted: text = "#" + body.m.hex(body.chosen, 100).toUpperCase()
                         onTextEdited: function(value) {
                             const raw = value.trim().replace(/^#/, "");
                             if (!/^[0-9a-fA-F]{6}$/.test(raw)) return;   // wait for a full code
                             body.m.useCustom("#" + raw);
+                        }
+                        }
+                        PluginIconButton {
+                            objectName: "random"
+                            icon: "󰒟"
+                            Accessible.name: root.tr("random")
+                            onClicked: body.m.randomColour()
                         }
                     }
                 }
@@ -320,7 +387,7 @@ Popup {
                     anchors.margins: root.plugin.s(14)
                     spacing: root.plugin.s(6)
                     Repeater {
-                        model: ["red", "green", "blue"]
+                        model: body.hsv ? [] : ["red", "green", "blue"]
                         delegate: RowLayout {
                             id: channel
                             required property string modelData
@@ -352,7 +419,21 @@ Popup {
                             }
                         }
                     }
+                    HsvPad {
+                        id: pad
+                        visible: body.hsv
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        plugin: root.plugin
+                        initial: body.chosen
+                        onPicked: function(value) { body.pickCustom("#" + body.m.hex(value,100)); }
+                    }
                     RowLayout {
+                        PluginButton {
+                            objectName: "toggleHsv"
+                            text: body.hsv ? "RGB" : "HSV"
+                            onClicked: body.hsv = !body.hsv
+                        }
                         PluginButton {
                             objectName: "lastColour"
                             Layout.fillWidth: true
@@ -363,13 +444,14 @@ Popup {
                                 const c = body.previous;
                                 body.channels = [1,3,5].map(i => parseInt(c.slice(i,i+2),16));
                                 body.mix();
+                                if (body.hsv) pad.reset();
                             }
                         }
                         PluginButton {
                             objectName: "doneMixing"
                             Layout.fillWidth: true
                             text: root.tr("done")
-                            onClicked: body.mixing = false
+                            onClicked: { body.hsv = false; body.mixing = false; }
                         }
                     }
                 }

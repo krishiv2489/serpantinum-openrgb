@@ -14,4 +14,6 @@ A single bar icon opens lighting controls without leaving the active workspace. 
 | Recover | Explain missing permission, runtime, server, device and unsupported modes. Refresh without restarting the shell. |
 | Respect privacy | Local SDK only. No telemetry, privileged hardware access or automatic service setup. |
 
-Out of scope for 0.2: writing firmware or profiles, per-LED animation, remote servers and claiming physical confirmation. The OpenRGB application remains the editor for complex zone layouts and effects.
+For 0.3, provide a mouse preview for three addressable LEDs, RGB and HSV input, random colour, named presets, a static gradient and speed-controlled breathing, wave and spectrum. Send animation frames only to one identified Direct-mode controller. Stop the worker on permission loss. Avoid repeat writes of identical frames.
+
+Writing firmware or profiles, remote servers and physical confirmation are outside the scope of this version. The OpenRGB application remains the editor for complex zone layouts and effects.

@@ -29,21 +29,162 @@ PluginMain {
     readonly property bool validTarget: target === "all" ? devices.length > 0 :
         devices.filter(d => d.id === target).length === 1
 
+    property int speed: 50
+    property bool panelOpen: false
+    property var presets: []
+    property string groupMouse: ""
+    property string streamConfig: ""
+    property var livePixels: []
+    readonly property var mice: devices.filter(d => d.mouse)
+    readonly property var ledEntries: zones.filter(z => z.led)
+    readonly property bool threeLights: !!device && !!device.mouse && device.ledCount === 3 && ledEntries.length === 3
+    readonly property var pixels: streamConfig && livePixels.length ? livePixels :
+        (device && device.pixels ? device.pixels : [])
+    readonly property bool dynamicMode: ["breathe", "wave", "spectrum"].includes(modeId)
+    readonly property bool usePalette: ["palette", "gradient", "wave", "spectrum"].includes(modeId)
+    readonly property bool direct: modes.some(m => m.perLed && m.name.toLowerCase() === "direct")
+    readonly property var effects: {
+        const choices = [];
+        if (hasPalette) choices.push("palette", "gradient");
+        if (direct) {
+            choices.push("breathe");
+            if (hasPalette) choices.push("wave");
+            choices.push("spectrum");
+        }
+        return choices.map(id => ({id: id, software: true, colour: true, perLed: true}));
+    }
+
+    EffectStream {
+        id: stream
+        script: root.plugin ? root.plugin.path + "/effects.py" : ""
+        payload: root.allowed ? root.streamConfig : ""
+        onReport: function(value) {
+            if (!root.streamConfig) return;
+            if (["dependency", "invalid", "unsupported", "stale", "ambiguous"].includes(value))
+                root.haltStream();
+            root.status = value;
+        }
+        onPreview: function(colours) {
+            if (!root.streamConfig || !root.panelOpen) return;
+            if (colours.length === 1 && root.threeLights && root.zoneId) {
+                const i = root.ledEntries.findIndex(z => z.id === root.zoneId);
+                const next = (root.device.pixels || []).slice();
+                if (i >= 0) next[i] = colours[0];
+                root.livePixels = next;
+            } else root.livePixels = colours;
+        }
+    }
+
+    function haltStream() {
+        streamConfig = "";
+        livePixels = [];
+        if (status === "streaming" || status === "reconnecting") status = "idle";
+    }
+
+    function tuneStream() {
+        if (!streamConfig) return;
+        const config = JSON.parse(streamConfig);
+        config.preview = panelOpen;
+        config.speed = speed;
+        streamConfig = JSON.stringify(config);
+    }
+
+    onPanelOpenChanged: {
+        tuneStream();
+        if (!panelOpen) { livePixels = []; if (!follow) reconnect.stop(); }
+    }
+
+    function setSpeed(value) {
+        speed = Math.max(1, Math.min(100, Math.round(value)));
+        plugin.setSetting("speed", speed);
+        tuneStream();
+    }
+
+    function gradient() {
+        const selected = roles.indexOf(role);
+        return [0, 4].map(offset =>
+            hex(plugin.theme[roles[(Math.max(0, selected) + offset) % roles.length]], intensity)).join("");
+    }
+
+    function chooseGroupMouse(id) {
+        if (id && !mice.some(d => d.id === id)) return;
+        groupMouse = id;
+        plugin.setSetting("groupMouse", id);
+        if (target === "all") {
+            clearIntent();
+            if (follow) setFollow(true);
+        }
+    }
+
+    function randomColour() {
+        useCustom("#" + ("000000" + Math.floor(Math.random() * 16777216).toString(16)).slice(-6));
+    }
+
+    function savePreset(name) {
+        const label = name.trim().slice(0, 32);
+        if (!allowed || !scopeValid || !label || /[<>\r\n]/.test(label)) return false;
+        const next = presets.filter(p => p.name !== label);
+        if (next.length >= 12) return false;
+        presets = next.concat([{name:label, target:target, zone:zoneId, mode:modeId, role:role,
+            custom:custom, level:intensity, speed:speed, follow:!!follow}]);
+        plugin.setSetting("presets", presets);
+        return true;
+    }
+
+    function removePreset(index) {
+        presets = presets.filter((p, i) => i !== index);
+        plugin.setSetting("presets", presets);
+    }
+
+    function loadPreset(index) {
+        const p = presets[index];
+        if (!p || !allowed || !scopeValid || p.target !== target) return false;
+        const area = zones.find(z => z.id === p.zone);
+        if (p.zone && !area) return false;
+        const count = area ? area.count : (device ? device.ledCount : 0);
+        const nativeMode = modes.find(m => m.id === p.mode && (!area || m.perLed));
+        const spatial = count > 1 && modes.some(m => m.perLed);
+        if (p.mode && !nativeMode && !(
+            (direct && ["breathe","spectrum"].includes(p.mode)) ||
+            (spatial && ["gradient","palette"].includes(p.mode)) ||
+            (direct && spatial && p.mode === "wave"))) return false;
+        if ((!roles.includes(p.role) && !(p.role === "" && /^#[0-9a-fA-F]{6}$/.test(p.custom))) ||
+            !Number.isInteger(p.level) || p.level < 0 || p.level > 100 ||
+            !Number.isInteger(p.speed) || p.speed < 1 || p.speed > 100) return false;
+        haltStream();
+        stop();
+        zoneId = p.zone;
+        modeId = p.mode;
+        role = p.role;
+        custom = p.custom;
+        intensity = p.level;
+        setSpeed(p.speed);
+        if (p.follow && role && !automatic) setFollow(true);
+        else if (role) commit(plugin.theme[role]);
+        else useCustom(custom);
+        return true;
+    }
+
     property string modeId: ""
     property string zoneId: ""
     property string lastCustom: ""
     readonly property var device: validTarget && target !== "all" ? devices.find(d => d.id === target) : null
     readonly property var modes: device && device.modes ? device.modes : []
-    readonly property var zones: device && device.zones ? device.zones : []
+    readonly property var zones: {
+        if (!device || !device.zones) return [];
+        const whole = device.zones.filter(z => !z.led);
+        return device.zones.filter(z => z.led || whole.length !== 1 ||
+            z.count !== device.ledCount || z.id === zoneId);
+    }
     readonly property var zone: zones.find(z => z.id === zoneId)
     readonly property bool hasPalette: modes.some(m => m.perLed) &&
         (zoneId ? !!zone && zone.count > 1 : device.ledCount > 1)
-    readonly property var options: (hasPalette ? [{id:"palette", colour:true, perLed:true}] : [])
+    readonly property var options: effects
         .concat(modes.filter(m => !zoneId || m.perLed))
     readonly property var mode: options.find(m => m.id === modeId)
     readonly property bool scopeValid: validTarget && (!zoneId || !!zone) && (!modeId || !!mode)
     readonly property bool automatic: !!mode && !mode.colour
-    readonly property string paletteHex: follow && follow.mode === "palette" && plugin
+    readonly property string paletteHex: follow && usePalette && plugin
         ? palette(follow.role, follow.level) : ""
     onPaletteHexChanged: if (follow && initialized) {
         wanted = null;
@@ -59,6 +200,13 @@ PluginMain {
 
     function command(value) {
         const args = ["paint", target, value];
+        if (target === "all" && groupMouse) return args.concat([groupMouse]);
+        if (dynamicMode) {
+            const colours = modeId === "breathe" ? value : palette(role, intensity);
+            return ["effect", target, JSON.stringify({target:target, zone:zoneId,
+                colours:colours, kind:modeId, speed:speed, preview:panelOpen})];
+        }
+        if (modeId === "gradient") return args.concat(["gradient", zoneId, gradient()]);
         if (!modeId && !zoneId) return args;
         const spread = modeId === "palette";
         return args.concat([spread ? "" : modeId, zoneId,
@@ -68,8 +216,9 @@ PluginMain {
     function selectMode(id, colour) {
         if (!validTarget || (id && !options.some(m => m.id === id))) return;
         clearIntent();
+        if (!["breathe","wave","spectrum"].includes(id)) haltStream();
         modeId = id;
-        if (id === "palette" && !role) {
+        if (usePalette && !role) {
             role = "mauve";
             colour = plugin.theme[role];
         }
@@ -80,15 +229,19 @@ PluginMain {
     function selectZone(id) {
         if (!validTarget || (id && !zones.some(z => z.id === id))) return;
         clearIntent();
+        haltStream();
         zoneId = id;
-        if (!mode) modeId = "";
+        if (!mode || (dynamicMode && !follow)) modeId = "";
         status = "ready";
         if (follow) setFollow(true);
     }
 
     function useCustom(value) {
         if (!scopeValid || !/^#[0-9a-fA-F]{6}$/.test(value)) return;
-        if (automatic || modeId === "palette") modeId = "";
+        if (automatic || usePalette) {
+            haltStream();
+            modeId = "";
+        }
         custom = value.toUpperCase();
         role = "";
         if (lastCustom !== custom) {
@@ -109,6 +262,10 @@ PluginMain {
         const previous = plugin.setting("lastCustom", "");
         if (/^#[0-9a-fA-F]{6}$/.test(previous)) lastCustom = previous;
         const saved = plugin.setting("follow", null);
+        speed = Math.min(100, Math.max(1, Number(plugin.setting("speed", 50)) || 50));
+        groupMouse = plugin.setting("groupMouse", "");
+        const savedPresets = plugin.setting("presets", []);
+        if (Array.isArray(savedPresets)) presets = savedPresets.filter(p => p && typeof p.name === "string").slice(0,12);
         target = plugin.setting("target", "all") || "all";
         if (saved && roles.includes(saved.role) && typeof saved.target === "string"
             && saved.target && Number.isInteger(saved.level) && saved.level >= 0 && saved.level <= 100) {
@@ -136,7 +293,8 @@ PluginMain {
     }
     onAllowedChanged: {
         if (!allowed) {
-            debounce.stop();
+            reconnect.stop();
+            haltStream();
             clearIntent();
             scanPending = false;
             lastSent = "";
@@ -176,6 +334,13 @@ PluginMain {
         const args = wanted;
         wanted = null;
         if (args[0] === "paint" && (args[1] !== target || (!follow && !validTarget))) return;
+        if (args[0] === "effect") {
+            if (args[1] !== target || target === "all" || !dynamicMode) return;
+            streamConfig = args[2];
+            tuneStream();
+            return;
+        }
+        haltStream();
         if (args[0] === "profile" && !profiles.includes(args[1])) {
             status = "missingProfile";
             return;
@@ -186,6 +351,7 @@ PluginMain {
     function stop() {
         clearIntent();
         lastSent = syncProblem = "";
+        if (!panelOpen) reconnect.stop();
         if (follow) {
             follow = null;
             plugin.setSetting("follow", false);
@@ -202,6 +368,7 @@ PluginMain {
 
     function off() {
         if (!scopeValid) return;
+        haltStream();
         modeId = "";
         queue("000000");
     }
@@ -227,6 +394,7 @@ PluginMain {
     function loadProfile(name) {
         if (!allowed || !profiles.includes(name)) return;
         stop();
+        haltStream();
         modeId = zoneId = "";
         wanted = ["profile", name];
         flush();
@@ -240,6 +408,7 @@ PluginMain {
         }
         if (id === target) return;
         clearIntent();
+        haltStream();
         modeId = zoneId = "";
         target = id;
         plugin.setSetting("target", id);
@@ -282,9 +451,7 @@ PluginMain {
             detail = status === "partial" ? " (" + result.sent + "/" + result.total + ")" : "";
             if (args[0] === "scan") {
                 const found = Array.isArray(result.devices) ? result.devices : [];
-                const previous = plugin.setting("lastCustom", "");
-        if (/^#[0-9a-fA-F]{6}$/.test(previous)) lastCustom = previous;
-        const saved = Array.isArray(result.profiles) ? result.profiles : [];
+                const saved = Array.isArray(result.profiles) ? result.profiles : [];
                 if (JSON.stringify(found) !== JSON.stringify(devices)) devices = found;
                 if (JSON.stringify(saved) !== JSON.stringify(profiles)) profiles = saved;
                 if (status === "ready" && !devices.length) status = "empty";
@@ -292,6 +459,11 @@ PluginMain {
                 if (status === "ready" && target && !validTarget)
                     status = devices.some(d => d.id === target) ? "ambiguous" : "missing";
             }
+            if (args[0] === "paint" && result.active && args[1] === target) {
+                devices = devices.map(d => d.id === target ?
+                    Object.assign({}, d, {active:result.active, pixels:result.pixels}) : d);
+            }
+            if (args[0] === "profile" && status === "profileSent") scanPending = true;
             if (args[0] === "paint" && follow) {
                 syncProblem = status === "sent" ? "" : status;
                 syncDetail = detail;
@@ -316,7 +488,16 @@ PluginMain {
         }
     }
 
+    Timer {
+        id: reconnect
+        interval: 4000
+        repeat: false
+        onTriggered: root.refresh(!!root.follow)
+    }
     function nextRequest() {
+        if (["offline","empty","missing","failed"].includes(status) && allowed &&
+                (panelOpen || follow) && !streamConfig) reconnect.restart();
+        else reconnect.stop();
         if (wanted && !send.running) flush();
         if (scanPending && !busy) {
             scanPending = false;
