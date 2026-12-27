@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "api": 1,
+  "id": "krishiv.openrgb",
+  "name": "@name",
+  "version": "0.1.0",
+  "description": "@description",
+  "authors": ["Krishiv"],
+  "license": "MIT",
+  "tags": ["lighting", "rgb", "mouse", "theme"],
+  "icon": "󰏘",
+  "i18n": "i18n",
+  "permissions": ["exec"],
+  "main": "Main.qml",
+  "contributes": {
+    "barModules": [
+      { "id": "rgb", "name": "@name", "icon": "󰏘", "face": "BarRGB.qml" }
+    ],
+    "popups": [
+      { "id": "lights", "file": "Lights.qml", "width": 372, "height": 446 }
+    ],
+    "settings": [
+      { "key": "tint", "type": "switch", "label": "@tint", "default": true }
+    ]
+  }
+}

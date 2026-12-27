@@ -1,0 +1,29 @@
+name: Bug report
+description: Report a shell, device or sync problem
+title: "[Bug] "
+body:
+  - type: input
+    id: versions
+    attributes:
+      label: Plugin, Serpantinum and OpenRGB versions
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Environment
+      description: Include distro, compositor, device model, mode, bar position and scale as relevant.
+  - type: textarea
+    id: steps
+    attributes:
+      label: Reproduction steps and expected behaviour
+      description: Does the same operation work directly in OpenRGB?
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Actual behaviour
+      description: Include the popup message. Remove device serials, profile names, usernames and private paths from logs.
+    validations:
+      required: true
