@@ -18,14 +18,14 @@ Choose a device, tap a colour and turn on **Follow shell theme**. Change your Se
 | Control | What it changes |
 | --- | --- |
 | Swatch or complete hex code | Live colour on the selected device or group |
-| Colour wheel | Three channels from 0 to 255 and last custom colour recall |
-| Mode | A native effect, solid colour or a palette across addressable LEDs |
+| Colour wheel | RGB sliders, HSV pad and last custom colour recall |
+| Mode | Native lighting, solid colour or a shell effect |
 | Zone | Whole device, an OpenRGB zone or an individual LED on small devices |
 | Follow shell theme | The chosen theme role at your preferred intensity |
 | Lights off | Black on the current target |
 | Global profile | A saved OpenRGB configuration across devices |
 
-> **Development build 0.2.0** · Serpantinum API 1 · `krishiv.openrgb`
+> **Development build 0.3.0** · Serpantinum API 1 · `krishiv.openrgb`
 > The bridge has protocol tests. Live shell and hardware verification are pending.
 
 ## Install on CachyOS or Arch
@@ -53,7 +53,7 @@ Use a running Serpantinum shell with the plugin CLI. Keep the extracted folder i
 
    Read setup.sh first. It validates the manifest with your installed shell, installs the pinned Python dependency in a private target folder, runs a read-only scan and links the source. It never starts services or grants itself permission. The scan can display device and profile names. A ready response means the SDK connection works. An offline response means the server is unreachable. Linking can still finish.
 
-4. In Settings → Plugins enable OpenRGB and grant **Run programs**. This permission runs python3 in isolated mode with the bundled bridge.py. The client connects only to 127.0.0.1. No internet connection is needed at runtime.
+4. In Settings → Plugins enable OpenRGB and grant **Run programs**. This permission runs python3 in isolated mode with the bundled `bridge.py` and, during animations, `effects.py`. The client connects only to 127.0.0.1. No internet connection is needed at runtime.
 
 5. In Settings → Bar → General drag **OpenRGB** onto the bar. Click the bar icon and select the mouse before tapping a swatch. **All compatible devices** is the default on first use. Check the device before choosing all devices.
 
@@ -61,21 +61,44 @@ Use a running Serpantinum shell with the plugin CLI. Keep the extracted folder i
 
 ### Modes and zones
 
-Pick one device first. In the left menu, **Solid colour** uses the existing automatic Direct or Static selection. The other entries come from that controller. A native effect with its own colour source stops theme sync. Tap a swatch to return to manual colour. **Theme palette** distributes shell colours across multiple addressable LEDs, starting with your chosen swatch. Turn on Follow shell theme to keep them updated.
+Pick one device first. In the left menu, **Solid colour** uses the existing automatic Direct or Static selection. The header shows the SDK mode or the running software effect. The menu combines compatible theme effects with native modes from the controller. A native effect with its own colour source stops theme sync. Tap a swatch to return to manual colour. **Theme palette** distributes shell colours across multiple addressable LEDs, starting with your chosen swatch. Turn on Follow shell theme to keep them updated.
 
 The right menu selects a zone. On devices with a single zone and 2–32 LEDs, it also lists individual LEDs. For a G203, try different colours for each reported LED to identify its physical position. OpenRGB determines the available controls. A device can expose fewer regions than its vendor software.
 
 Only modes with per-LED control appear for a selected zone. Switch to **All zones** for whole-device effects. Changes to the hardware mode itself can affect the entire device. Each colour write targets the selected region. One selection can follow theme changes at a time. If you switch zones with sync enabled, sync moves to the new selection.
 
+On a three-LED mouse, tap a dot on the mouse icon, then choose a colour. Repeat for the other two dots. Tap the selected dot again for **All zones**. The dots use SDK order and show reported colours or a software preview. The hardware may arrange them differently.
+
+If G102 and G203 both appear, test each entry separately. If both change the same mouse, open the save icon and choose one controller for group colours. This excludes other mice from group changes. Choose **All mouse controllers** to clear the filter. Individual selections and global OpenRGB profiles remain independent of this setting.
+
+### Theme effects
+
+| Effect | Behaviour |
+| --- | --- |
+| Palette | Spread the shell swatches across addressable LEDs |
+| Gradient | Blend from the selected swatch to the swatch four positions ahead |
+| Breathing | Pulse one colour between 8% and 100% of the chosen intensity |
+| Wave | Move the shell colours across two or more LEDs |
+| Spectrum | Cycle through the shell palette in unison |
+
+Animations require a single controller with per-LED Direct mode. **Speed** sets the cycle time from 12 seconds down to 1.5 seconds. Closing the panel keeps an animation playing. Disabling theme follow freezes the palette. Choose **Solid colour**, switch devices or use **Lights off** to stop the animation. Avoid running two effects apps on the same controller.
+
+<img src="docs/effects.png" width="300" alt="Theme wave with brightness and speed controls">
+<img src="docs/hsv.png" width="300" alt="Saturation and value pad with hue slider">
+
+### Lighting presets
+
+Use the save icon to store up to 12 named selections locally. A preset remembers the device or group, region, mode, colour, brightness, speed and theme follow setting. Select the same target before applying it. Saving under an existing name replaces it. Press delete and then the check mark to confirm removal. A preset saves one selection. Use an OpenRGB profile for a complete multi-device layout.
+
 ### Colour mixer
 
-Click the rainbow circle at the end of the swatches. Adjust red, green and blue independently. Release a slider to send your mix at the current brightness. **Last colour** recalls the custom value saved before you opened the mixer. **Done** returns to the swatches. A custom colour leaves palette mode and stops theme sync.
+Click the rainbow circle at the end of the swatches. Adjust red, green and blue independently or switch to **HSV** and drag on the colour field. The shuffle button beside the hex input picks a random colour. Release a slider to send your mix at the current brightness. **Last colour** recalls the custom value saved before you opened the mixer. **Done** returns to the swatches. A custom colour leaves palette mode and stops theme sync.
 
 ### Quick controls
 
-- Choose a target from the dropdown or tap the round mouse preview to cycle through individual devices. If sync is active it follows the new target. The previous device keeps its last colour.
+- Choose a target from the dropdown or tap the round preview when available to cycle through individual devices. If sync is active it follows the new target. The previous device keeps its last colour.
 - Tap a swatch to apply it. Rapid edits settle for 150 ms before a manual write. Brightness scales the channels and commits when you release the slider.
-- Follow shell theme tracks the selected role and brightness across restarts. Switching it off leaves the last colour in place. Picking a different swatch while following changes the tracked role.
+- Follow shell theme tracks the selected role and brightness across restarts. Switching it off stops future theme updates. Picking a different swatch while following changes the tracked role.
 - Enter six hex digits with an optional # for a custom colour. A complete code exits sync. Enabling sync from a custom colour selects mauve.
 - Lights off sends black and stops sync. Hardware status LEDs may remain on. Tap a swatch to restore colour.
 - Choosing a saved global profile immediately stops sync and affects all devices. This menu appears only if OpenRGB reports profiles.
@@ -91,7 +114,7 @@ serpantinum plugin logs krishiv.openrgb
 serpantinum plugin popup krishiv.openrgb lights open
 ~~~
 
-If the client is missing, rerun the pip line from setup.sh with its deps assignment. For missing hardware check OpenRGB detection, device permissions and other lighting software. If the server is slow, a request expires after 15 seconds. A partial result shows the number sent out of the number selected. Reconnect one device at a time to isolate a failed driver.
+If the client is missing, rerun the pip line from setup.sh with its deps assignment. For missing hardware check OpenRGB detection, device permissions and other lighting software. If the server is slow, a one-shot bridge request expires after 15 seconds. A partial result shows the number sent out of the number selected. Reconnect one device at a time to isolate a failed driver.
 
 To remove, stop sync and run the following command. This forgets linked settings. The source folder and the dedicated dependency directory at ~/.local/share/krishiv.openrgb/python remain available for manual removal.
 

@@ -15,7 +15,34 @@ tmp = tempfile.TemporaryDirectory()
 p = pathlib.Path(tmp.name)
 sdk = p / "qs/sdk"
 sdk.mkdir(parents=True)
-for name in ["Main.qml", "Lights.qml"]:
+io = p / "Quickshell/Io"
+io.mkdir(parents=True)
+(io / "qmldir").write_text(
+    "module Quickshell.Io\nProcess 1.0 Process.qml\nSplitParser 1.0 SplitParser.qml\n"
+)
+(io / "SplitParser.qml").write_text(
+    "import QtQuick\nQtObject {signal read(string data)}"
+)
+(io / "Process.qml").write_text("""import QtQuick
+QtObject {
+    property var command
+    property bool stdinEnabled
+    property var stdout
+    property bool running
+    signal started()
+    signal exited(int code, int status)
+    onRunningChanged: if (running) started(); else exited(0, 0)
+    function write(data) { stdout.read('{"status":"streaming"}') }
+}
+""")
+for name in [
+    "Main.qml",
+    "Lights.qml",
+    "PresetPanel.qml",
+    "HsvPad.qml",
+    "MousePreview.qml",
+    "EffectStream.qml",
+]:
     shutil.copy(name, p)
 items = {
     "PluginMain": "Item {property var plugin; signal loaded()}",
@@ -37,8 +64,30 @@ for k, v in items.items():
 )
 (p / "Test.qml").write_text("""import QtQuick
 Item {
-    width:360; height:420
+    width:360; height:450
     id:ctx
+    property string fx:worker.streamConfig
+    property string selection:worker.zoneId
+    property string mode:worker.modeId
+    property int stored:worker.presets.length
+    function loadMouse(){
+        inventory=[{id:"one",name:"Logitech G203 Lightsync",ledCount:3,mouse:true,
+            active:"Direct",pixels:["#ffc000","#80ff00","#3377ff"],
+            modes:[{id:"rgb",name:"Direct",colour:true,perLed:true},
+                   {id:"cycle",name:"Cycle",colour:false,perLed:false}],
+            zones:[{id:"body",name:"Mouse Zone",count:3,led:false},
+                   {id:"left",name:"1 · Mouse Left",count:1,led:true},
+                   {id:"mid",name:"2 · Mouse Center",count:1,led:true},
+                   {id:"right",name:"3 · Mouse Right",count:1,led:true}]},
+                   {id:"two",name:"G102 LIGHTSYNC Gaming Mouse",mouse:true}]
+        worker.refresh(false)
+    }
+    function pauseSync(){ worker.setFollow(false) }
+    function hidePopup(){ popup.shown=false }
+    function showPopup(){ popup.shown=true }
+    function changeAccent(){ ctx.blue="#00bbcc" }
+    function currentGroup(){return worker.groupMouse}
+    function solid(){worker.selectMode("",ctx.blue)}
     property var permissions:ctx
     property bool permitted: false
     property var main: worker
@@ -211,7 +260,7 @@ zones = find(r, "zonePicker")
 modes.selected.emit(1, "Theme palette")
 QTest.qWait(230)
 assert r.property("last").startswith("paint/one/800080///800080"), r.property("last")
-modes.selected.emit(3, "Cycle")
+modes.selected.emit(7, "Cycle")
 QTest.qWait(230)
 assert r.property("last").endswith("/cycle//")
 assert not find(r, "followSwitch").isEnabled()
@@ -223,11 +272,77 @@ r.startSync()
 QTest.qWait(650)
 assert r.property("last") == "paint/one/0000ff//logo/"
 assert r.property("syncing")
+r.pauseSync()
+zones.selected.emit(0, "All zones")
+r.loadMouse()
+QTest.qWait(130)
+assert len(zones.property("options").toVariant()) == 4
+click("mouseLed1")
+assert r.property("selection") == "mid"
+click("swatch-red")
+QTest.qWait(220)
+assert r.property("last") == "paint/one/ff0000//mid/"
+click("mouseLed1")
+assert r.property("selection") == ""
+click("swatch-blue")
+modes.selected.emit(2, "Theme gradient")
+QTest.qWait(220)
+assert r.property("last").startswith("paint/one/0000ff/gradient//0000ff")
+assert len(r.property("last").split("/")[-1]) == 12
+modes.selected.emit(4, "Theme wave")
+QTest.qWait(250)
+import json
+
+assert json.loads(r.property("fx"))["kind"] == "wave"
+assert r.property("stateText") == "streaming"
+r.startSync()
+r.changeAccent()
+QTest.qWait(710)
+assert json.loads(r.property("fx"))["colours"].startswith("00bbcc")
+find(r, "speedSlider").moved.emit(82)
+assert json.loads(r.property("fx"))["speed"] == 82
+r.hidePopup()
+assert not json.loads(r.property("fx"))["preview"]
+r.showPopup()
+QTest.qWait(80)
+click("openPresets")
+find(r, "presetName").setProperty("text", "Ocean")
+click("savePreset")
+assert r.property("stored") == 1
+find(r, "primaryMouse").selected.emit(1, "Logitech")
+assert r.currentGroup() == "one"
+click("back")
+r.turnOff()
+QTest.qWait(250)
+assert not r.property("fx")
+click("openPresets")
+click("usePreset0")
+QTest.qWait(700)
+assert json.loads(r.property("fx"))["speed"] == 82
+click("openPresets")
+click("deletePreset0")
+click("deletePreset0")
+assert r.property("stored") == 0
+click("back")
+r.solid()
+QTest.qWait(650)
+click("random")
+QTest.qWait(220)
+assert r.property("last").startswith("paint/one/")
+click("customPicker")
+click("toggleHsv")
+click("svPad")
+QTest.qWait(220)
+assert r.property("last").startswith("paint/one/")
+click("doneMixing")
+find(r, "modePicker").selected.emit(3, "Theme breathing")
+QTest.qWait(240)
+assert json.loads(r.property("fx"))["kind"] == "breathe"
 before = r.property("count")
 r.burst(10)
 r.setProperty("permitted", False)
 QTest.qWait(230)
-assert r.property("count") == before
+assert r.property("count") == before and not r.property("fx")
 r.closePanel()
 QTest.qWait(260)
 assert r.property("closed") and r.property("progress") == 0

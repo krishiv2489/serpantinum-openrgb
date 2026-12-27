@@ -1,0 +1,238 @@
+"""Real SDK client against a local protocol fixture, plus deterministic frames."""
+
+import json
+import os
+import socketserver
+import threading
+import time
+import unittest
+from unittest.mock import Mock
+from types import SimpleNamespace as Obj
+
+from openrgb import OpenRGBClient, utils as u
+import bridge
+import effects
+from test_bridge import Fixture
+
+
+def config(**changes):
+    args = dict(
+        target="a" * 64,
+        zone="",
+        kind="wave",
+        speed=70,
+        colours="ff000000ff000000ff",
+        preview=False,
+    )
+    args.update(changes)
+    return json.dumps(args)
+
+
+def prepared(**changes):
+    return effects.parse_config(config(**changes))
+
+
+class FrameTests(unittest.TestCase):
+    def test_invalid_effect_data(self):
+        for invalid in (
+            {"kind": "rainbow"},
+            {"target": "all"},
+            {"speed": 0},
+            {"speed": 101},
+            {"speed": True},
+            {"zone": "invalid"},
+            {"colours": "#abc"},
+            {"colours": "123456" * 17},
+        ):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                prepared(**invalid)
+
+    def test_gradient_endpoints(self):
+        red, blue = u.RGBColor(255, 0, 0), u.RGBColor(0, 0, 255)
+        self.assertEqual(
+            bridge.gradient_colors(red, blue, 3), [red, u.RGBColor(128, 0, 128), blue]
+        )
+        self.assertEqual(bridge.gradient_colors(red, blue, 1), [red])
+        self.assertEqual(bridge.scoped(None, red, "gradient", "", [red]), "invalid")
+
+    def test_wave(self):
+        c = prepared()
+        self.assertEqual(effects.frame(c, 0, 3), effects.frame(c, 1, 3))
+        self.assertEqual(len(set(effects.frame(c, 0, 3))), 3)
+        self.assertNotEqual(effects.frame(c, 0, 3), effects.frame(c, 0.25, 3))
+
+    def test_spectrum(self):
+        c = prepared(kind="spectrum")
+        self.assertEqual(effects.frame(c, 1 / 6, 3), [(128, 128, 0)] * 3)
+        self.assertEqual(effects.frame(c, 1, 3), [(255, 0, 0)] * 3)
+
+    def test_breathe_and_duplicate_suppression(self):
+        c = prepared(kind="breathe")
+        d = Mock(leds=[1, 2, 3])
+        output = effects.Output(d)
+        self.assertTrue(output.draw(c, 0))
+        self.assertEqual(output.last, [(255, 0, 0)] * 3)
+        self.assertFalse(output.draw(c, 1))
+        self.assertTrue(output.draw(c, 0.5))
+        self.assertEqual(output.last, [(20, 0, 0)] * 3)
+        self.assertEqual(d.set_colors.call_count, 2)
+        self.assertTrue(d.set_colors.call_args.kwargs["fast"])
+
+    def test_group_mouse_selection(self):
+        def mouse(name, path):
+            return Obj(
+                name=name,
+                type=u.DeviceType.MOUSE,
+                metadata=Obj(location=path, vendor="Vendor", serial=""),
+            )
+
+        m1 = mouse("G102", "/dev/hidraw1")
+        m2 = mouse("G203", "/dev/hidraw1")
+        other = mouse("Other", "/dev/hidraw2")
+        self.assertEqual(
+            list(bridge.group_devices([m1, m1, m2, other], "")), [m1, other]
+        )
+        self.assertEqual(
+            list(bridge.group_devices([m1, m2, other], bridge.identity(m2))), [m2]
+        )
+        self.assertEqual(
+            bridge.execute(
+                Obj(devices=[m1]), ["paint", "all", "abcabc", bridge.identity(m2)]
+            ),
+            {"status": "missing"},
+        )
+
+    def test_no_animation_for_unknown_or_ambiguous_target(self):
+        mouse = Obj(
+            name="Mouse",
+            type=6,
+            metadata=Obj(location="USB", vendor="test", serial=""),
+            leds=[1],
+            modes=[Obj(name="Static", color_mode=u.ModeColors.PER_LED)],
+        )
+        c = prepared(target=bridge.identity(mouse))
+        for devices, problem in (
+            ([], "missing"),
+            ([mouse], "unsupported"),
+            ([mouse, mouse], "ambiguous"),
+        ):
+            with self.assertRaisesRegex(effects.Unavailable, problem):
+                effects.resolve(Obj(devices=devices), c)
+
+
+class TestServer(socketserver.ThreadingTCPServer):
+    daemon_threads = True
+
+    def get_request(self):
+        conn, addr = super().get_request()
+        self.connections.append(conn)
+        return conn, addr
+
+
+class SessionTests(unittest.TestCase):
+    def setUp(self):
+        mode = u.ModeData(
+            0,
+            "Direct",
+            0,
+            u.ModeFlags.HAS_PER_LED_COLOR,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            u.ModeColors.PER_LED,
+            None,
+        )
+        data = u.ControllerData(
+            "Mouse",
+            u.MetaData("Maker", "Test", "1", "s", "usb"),
+            u.DeviceType.MOUSE,
+            [u.LEDData(str(i), i) for i in range(3)],
+            [u.ZoneData("Shell", u.ZoneType.LINEAR, 3, 3, 3, 0, 0)],
+            [mode],
+            [u.RGBColor(0, 0, 0)] * 3,
+            0,
+        )
+        self.target = bridge.identity(
+            Obj(name="Mouse", metadata=data.metadata, type=u.DeviceType.MOUSE)
+        )
+        self.server = TestServer(("127.0.0.1", 0), Fixture)
+        self.server.controller = data.pack(3)
+        self.server.writes = []
+        self.server.connections = []
+        threading.Thread(
+            target=self.server.serve_forever, args=(0.05,), daemon=True
+        ).start()
+        self.reader, self.writer = os.pipe()
+        self.reader = os.fdopen(self.reader, "rb", buffering=0)
+        self.events = []
+        self.samples = []
+        self.thread = threading.Thread(
+            target=effects.run,
+            args=(
+                self.reader,
+                lambda: OpenRGBClient(*self.server.server_address, protocol_version=3),
+                self.events.append,
+                self.samples.append,
+            ),
+            daemon=True,
+        )
+        self.thread.start()
+
+    def tearDown(self):
+        os.close(self.writer)
+        self.thread.join(3)
+        self.reader.close()
+        self.server.shutdown()
+        self.server.server_close()
+        self.assertFalse(self.thread.is_alive())
+
+    def send(self, **changes):
+        os.write(self.writer, (config(target=self.target, **changes) + "\n").encode())
+
+    def frames(self):
+        return [packet for kind, packet in self.server.writes if kind == 1050]
+
+    def until(self, condition):
+        end = time.monotonic() + 4
+        while not condition() and time.monotonic() < end:
+            time.sleep(0.02)
+        self.assertTrue(condition(), self.events)
+
+    def test_reuse_and_reconnect(self):
+        self.send()
+        self.until(lambda: len(self.frames()) >= 5)
+        self.assertEqual(self.samples, [])
+        self.send(kind="spectrum", speed=98, preview=True)
+        self.until(lambda: len(self.frames()) >= 10 and len(self.samples) > 0)
+        self.assertEqual(len(self.server.connections), 1)
+        self.assertEqual(self.events, ["streaming"])
+        self.server.connections[0].shutdown(2)
+        self.until(lambda: self.events.count("streaming") >= 2)
+        self.assertEqual(len(self.server.connections), 2)
+        self.assertIn("reconnecting", self.events)
+
+    def test_black_sleeps_until_input(self):
+        self.send(kind="breathe", colours="000000")
+        self.until(lambda: len(self.frames()) == 1)
+        time.sleep(0.25)
+        self.assertEqual(len(self.frames()), 1)
+        self.send(kind="breathe", colours="88aacc")
+        self.until(lambda: len(self.frames()) > 1)
+
+    def test_individual_led(self):
+        self.send(zone=bridge.key("led", 1, "1", 3))
+        self.until(lambda: len([p for k, p in self.server.writes if k == 1052]) >= 3)
+        self.assertFalse(self.frames())
+        self.assertTrue(
+            all(
+                int.from_bytes(p[:4], "little") == 1
+                for k, p in self.server.writes
+                if k == 1052
+            )
+        )

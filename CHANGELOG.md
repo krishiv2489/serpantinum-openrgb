@@ -1,6 +1,14 @@
 # Changelog
 
-## 0.2.0 · Development build
+## 0.3.0 · Development build
+
+- Add a theme gradient and Direct-mode breathing, wave and spectrum with adjustable speed.
+- Preview three mouse LEDs and tap each to select its region. Hide redundant whole-device zones.
+- Add RGB and HSV editing, random colour and 12 local presets.
+- Show the active mode and allow one mouse controller to be chosen for group writes.
+- Use one reconnecting SDK connection per animation. Skip duplicate frames and stop previews while closed.
+
+## 0.2.0
 
 - Add native modes, zone and small-device LED selection, and a theme palette across addressable LEDs.
 - Add a final swatch for RGB mixing and last custom colour recall.

@@ -41,11 +41,41 @@ def modes(device):
         }
 
 
+def snapshot(device):
+    active = device.active_mode
+    return {
+        "active": device.modes[active].name if 0 <= active < len(device.modes) else "",
+        "pixels": [f"#{c.red:02x}{c.green:02x}{c.blue:02x}"
+                   for c in getattr(device, "colors", [])[:3]] if len(device.leds) == 3 else [],
+    }
+
+
+def is_mouse(device):
+    from openrgb.utils import DeviceType
+    return device.type == DeviceType.MOUSE
+
+
+def group_devices(devices, preferred):
+    """Do not visit an identical SDK entry twice. Alias preference is opt-in."""
+    seen = set()
+    for device in devices:
+        uid = identity(device)
+        if preferred and is_mouse(device) and uid != preferred:
+            continue
+        location = (device.metadata.location or "").strip()
+        hardware = (int(device.type), location) if "/dev/" in location else uid
+        if hardware not in seen:
+            seen.add(hardware)
+            yield device
+
+
 def describe(device):
     options = list(modes(device))
     return {
+        **snapshot(device), "mouse": is_mouse(device),
         "id": identity(device), "name": device.name, "modes": options, "ledCount": len(device.leds),
-        "zones": [{"id": token, "name": label, "count": len(getattr(part, "leds", [part]))}
+        "zones": [{"id": token, "name": label, "count": len(getattr(part, "leds", [part])),
+                   "led": token.startswith("led-")}
                   for token, part, label in regions(device)]
                  if any(m["perLed"] for m in options) else [],
     }
@@ -85,8 +115,23 @@ def paint(device, color):
     return True
 
 
+def gradient_colors(start, end, count):
+    """Interpolate in RGB, including both endpoints when space allows."""
+    from openrgb.utils import RGBColor
+    a = (start.red, start.green, start.blue)
+    b = (end.red, end.green, end.blue)
+    span = max(1, count - 1)
+    return [RGBColor(*(round(x + (y - x) * i / span) for x, y in zip(a, b)))
+            for i in range(count)]
+
+
 def scoped(device, color, mode_id, zone_id, palette):
     """Apply a native mode or a bounded addressable write to one controller."""
+    gradient = mode_id == "gradient"
+    if gradient:
+        if len(palette) != 2:
+            return "invalid"
+        mode_id = ""
     options = list(modes(device))
     region = device
     if zone_id:
@@ -119,7 +164,9 @@ def scoped(device, color, mode_id, zone_id, palette):
         return "native"
     if palette:
         n = len(region.leds)
-        region.set_colors([palette[i * len(palette) // n] for i in range(n)])
+        colors = (gradient_colors(*palette, n) if gradient else
+                  [palette[i * len(palette) // n] for i in range(n)])
+        region.set_colors(colors)
     else:
         region.set_color(color)
     return "sent"
@@ -135,9 +182,19 @@ def execute(client, args):
             return {"status": "missingProfile"}
         client.load_profile(matches[0])
         return {"status": "profileSent"}
+    preferred = ""
+    if len(args) == 4 and args[:2] == ["paint", "all"]:
+        preferred = args[3]
+        if not re.fullmatch("[0-9a-f]{64}", preferred):
+            return {"status": "invalid"}
+        args = args[:3]
     if len(args) not in (3, 6) or args[0] != "paint" or not re.fullmatch("[0-9a-fA-F]{6}", args[2]):
         return {"status": "invalid"}
     devices = [d for d in client.devices if args[1] == "all" or identity(d) == args[1]]
+    if args[1] == "all":
+        if preferred and not any(is_mouse(d) and identity(d) == preferred for d in devices):
+            return {"status": "missing"}
+        devices = list(group_devices(devices, preferred))
     if not devices:
         return {"status": "missing"}
     if args[1] != "all" and len(devices) > 1:
@@ -150,7 +207,8 @@ def execute(client, args):
         if series and not re.fullmatch(r"(?:[0-9a-fA-F]{6}){2,16}", series):
             return {"status": "invalid"}
         palette = [RGBColor(*bytes.fromhex(series[i:i + 6])) for i in range(0, len(series), 6)]
-        return {"status": scoped(devices[0], color, mode, zone, palette)}
+        status = scoped(devices[0], color, mode, zone, palette)
+        return {"status": status, **snapshot(devices[0])}
     sent = failed = 0
     for device in devices:
         try:
@@ -163,7 +221,10 @@ def execute(client, args):
         status = "partial"
     else:
         status = "failed" if failed else "unsupported"
-    return {"status": status, "sent": sent, "total": len(devices)}
+    result = {"status": status, "sent": sent, "total": len(devices)}
+    if len(devices) == 1:
+        result.update(snapshot(devices[0]))
+    return result
 
 
 def main(args):

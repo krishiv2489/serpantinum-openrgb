@@ -8,14 +8,22 @@
 
 BarFace opens the anchored Popup. A single PluginMain owns inventory, saved sync configuration and the busy flag. Manual colour edits share one 150 ms timer and a single pending command. The command carries its original target. Changing devices invalidates queued writes. Profile changes supersede pending colours. Shell UI colours come from plugin.theme. RGB intensity multiplies each channel before transmission, independent of hardware brightness registers.
 
-plugin.exec starts one bounded Python process per operation with separate arguments. Only exec is required. The helper uses the [OpenRGB SDK client](https://openrgb-python.readthedocs.io/en/stable/pages/api.html) on loopback port 6742. No CLI text scraping, subprocess shell or direct USB. Isolate the dependency outside the linked directory. A fresh inventory precedes every request. Hash controller metadata to avoid retaining raw serials in settings. Duplicate identities block individual writes. Location changes can require reselection. Identical devices without serials cannot be distinguished if swapped at the same location.
+plugin.exec starts one bounded Python process per inventory, static paint or profile operation with separate arguments. Only exec is required. The helper uses the [OpenRGB SDK client](https://openrgb-python.readthedocs.io/en/stable/pages/api.html) on loopback port 6742. No CLI text scraping, subprocess shell or direct USB. Isolate the dependency outside the linked directory. A fresh inventory precedes every request. Hash controller metadata to avoid retaining raw serials in settings. Duplicate identities block individual writes. Location changes can require reselection. Identical devices without serials cannot be distinguished if swapped at the same location.
 
 Use Direct or Static where supported, then a colour-capable active mode. Skip incompatible devices. Aggregate partial results, never silently retry failed devices in a tight loop. A timeout or failure can leave some lights changed. Profile operations affect the whole server. No rollback. OpenRGB may persist changes according to its device drivers.
 
-Theme changes restart a short debounce. One pending change can follow a busy request. Startup sync is opt-in via the saved configuration. No idle polling. Refresh explicitly after hotplug or a failed connection. Stopping suppresses future work, an in-flight command can finish.
+Theme changes restart a short debounce. One pending change can follow a busy request. Startup sync is opt-in via the saved configuration. After an offline, empty, missing or failed response, retry inventory every four seconds while following or viewing the panel. Healthy idle devices are never polled. Stopping suppresses future work, an in-flight command can finish.
 
-## Device capabilities in 0.2
+## Device capabilities
 
 The existing scan adds controller modes, nonempty zones and small-device LED targets. The three-argument paint path remains the default. Scoped paints append a mode token, region token and optional packed RGB palette. Rebuild tokens on each request, reject stale or ambiguous targets and never substitute a whole-device write for a missing zone. Native modes are device-wide. Independent writes use OpenRGB zone and single-LED operations in a per-LED mode. The theme palette is a static pattern updated on theme events, without an animation daemon.
 
 The design follows the [OpenRGB SDK](https://openrgb.org/sdk.html). The [Effects Plugin](https://openrgb.org/plugins.html) informed the Direct-mode capability check. [OpenRGB Accent Color Sync](https://extensions.gnome.org/extension/8331/openrgb-accent-color-sync/) inspired the desktop accent workflow. The plugin does not bundle these projects or run the Effects Plugin.
+
+## Animation and review notes
+
+The [Quickshell Process](https://quickshell.org/docs/v0.2.1/types/Quickshell.Io/Process/) import in EffectStream.qml allows bidirectional communication with one child. The shell's one-shot exec callback cannot supply ongoing stdin. Main.qml checks exec before providing a payload. The command is a fixed argument vector. Animation configuration travels as newline-delimited JSON. Losing permission clears it and stops the worker.
+
+The worker resolves the device by identity and the zone by token before selecting Direct. It uses fast SDK writes, a monotonic frame clock capped at 20 Hz and a preview limited to 10 Hz while the popup is visible. Black output sleeps until input or an SDK event. An unexpected readable socket invalidates cached indices. Failures retry with exponential backoff up to 30 seconds. Recheck this socket behaviour before upgrading the pinned Python SDK. The driver may reset other LEDs when switching hardware modes.
+
+Group writes skip duplicate IDs or matching device types with identical /dev/ locations. Different names or locations alone cannot prove two controllers represent one mouse. A user can restrict group writes to one mouse ID. Missing preferred mice block the group write. Global profiles always use server scope.
