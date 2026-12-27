@@ -13,9 +13,47 @@ def identity(device):
     return hashlib.sha256(json.dumps(fields).encode()).hexdigest()
 
 
+def key(kind, index, *fields):
+    # Reject cached selections after a controller changes its layout.
+    digest = hashlib.sha256(json.dumps(fields).encode()).hexdigest()[:16]
+    return f"{kind}-{index}-{digest}"
+
+
+def regions(device):
+    zones = getattr(device, "zones", [])
+    for i, zone in enumerate(zones):
+        if zone.leds:
+            yield key("zone", i, zone.name, len(zone.leds)), zone, zone.name or f"Zone {i + 1}"
+    # A mouse may expose three addressable LEDs as one logical zone.
+    if len(zones) <= 1 and 1 < len(device.leds) <= 32:
+        for i, led in enumerate(device.leds):
+            yield key("led", i, led.name, len(device.leds)), led, f"{i + 1} · {led.name}"
+
+
+def modes(device):
+    from openrgb.utils import ModeColors
+    for i, mode in enumerate(device.modes):
+        yield {
+            "id": key("mode", i, mode.name, getattr(mode, "value", i)),
+            "name": mode.name,
+            "colour": supports(device, mode),
+            "perLed": mode.color_mode == ModeColors.PER_LED and bool(device.leds),
+        }
+
+
+def describe(device):
+    options = list(modes(device))
+    return {
+        "id": identity(device), "name": device.name, "modes": options, "ledCount": len(device.leds),
+        "zones": [{"id": token, "name": label, "count": len(getattr(part, "leds", [part]))}
+                  for token, part, label in regions(device)]
+                 if any(m["perLed"] for m in options) else [],
+    }
+
+
 def inventory(client):
     return {
-        "devices": [{"id": identity(d), "name": d.name} for d in client.devices],
+        "devices": [describe(d) for d in client.devices],
         "profiles": [p.name for p in client.profiles],
     }
 
@@ -47,6 +85,46 @@ def paint(device, color):
     return True
 
 
+def scoped(device, color, mode_id, zone_id, palette):
+    """Apply a native mode or a bounded addressable write to one controller."""
+    options = list(modes(device))
+    region = device
+    if zone_id:
+        region = next((part for token, part, _ in regions(device) if token == zone_id), None)
+        if region is None:
+            return "stale"
+    if mode_id:
+        index = next((i for i, m in enumerate(options) if m["id"] == mode_id), None)
+        if index is None:
+            return "stale"
+    else:
+        candidates = [i for i, m in enumerate(options) if m["perLed"]]
+        if not candidates:
+            return "unsupported"
+        index = min(candidates, key=lambda i: (
+            options[i]["name"].casefold() != "direct",
+            i != device.active_mode,
+            options[i]["name"].casefold() != "static",
+        ))
+    mode = options[index]
+    if (zone_id or palette) and not mode["perLed"]:
+        return "unsupported"
+    if palette and not getattr(region, "leds", None):
+        return "unsupported"
+    if index != device.active_mode:
+        device.set_mode(index)
+        if device.active_mode != index:
+            return "failed"
+    if not mode["colour"]:
+        return "native"
+    if palette:
+        n = len(region.leds)
+        region.set_colors([palette[i * len(palette) // n] for i in range(n)])
+    else:
+        region.set_color(color)
+    return "sent"
+
+
 def execute(client, args):
     from openrgb.utils import RGBColor
     if args == ["scan"]:
@@ -57,7 +135,7 @@ def execute(client, args):
             return {"status": "missingProfile"}
         client.load_profile(matches[0])
         return {"status": "profileSent"}
-    if len(args) != 3 or args[0] != "paint" or not re.fullmatch("[0-9a-fA-F]{6}", args[2]):
+    if len(args) not in (3, 6) or args[0] != "paint" or not re.fullmatch("[0-9a-fA-F]{6}", args[2]):
         return {"status": "invalid"}
     devices = [d for d in client.devices if args[1] == "all" or identity(d) == args[1]]
     if not devices:
@@ -65,6 +143,14 @@ def execute(client, args):
     if args[1] != "all" and len(devices) > 1:
         return {"status": "ambiguous"}
     color = RGBColor(*bytes.fromhex(args[2]))
+    if len(args) == 6:
+        mode, zone, series = args[3:]
+        if args[1] == "all" or not (mode or zone or series):
+            return {"status": "invalid"}
+        if series and not re.fullmatch(r"(?:[0-9a-fA-F]{6}){2,16}", series):
+            return {"status": "invalid"}
+        palette = [RGBColor(*bytes.fromhex(series[i:i + 6])) for i in range(0, len(series), 6)]
+        return {"status": scoped(devices[0], color, mode, zone, palette)}
     sent = failed = 0
     for device in devices:
         try:

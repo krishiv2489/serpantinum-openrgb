@@ -9,7 +9,9 @@ A single bar icon opens lighting controls without leaving the active workspace. 
 | Set a colour | Tap a swatch, enter a six-digit colour or release the slider for a live update. Black functions as lights out where supported. |
 | Follow a theme | Choose a palette role and start sync. Persist role, target and intensity together. Changes work with the popup closed. Stop without another write. |
 | Use themed effects | Load an existing global OpenRGB profile explicitly. Show its scope. Stop sync for profiles, custom colours and lights off. |
+| Choose a mode or region | Discover native capabilities, restrict zone edits to addressable modes and reject stale selections. |
+| Reuse custom colours | Offer all 24-bit colours and recall the last stored mix. |
 | Recover | Explain missing permission, runtime, server, device and unsupported modes. Refresh without restarting the shell. |
 | Respect privacy | Local SDK only. No telemetry, privileged hardware access or automatic service setup. |
 
-Out of scope for 0.1: writing firmware or profiles, per-LED animation, remote servers and claiming physical confirmation. The OpenRGB application remains the editor for complex zone layouts and effects.
+Out of scope for 0.2: writing firmware or profiles, per-LED animation, remote servers and claiming physical confirmation. The OpenRGB application remains the editor for complex zone layouts and effects.

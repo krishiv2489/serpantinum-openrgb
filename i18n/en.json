@@ -40,5 +40,16 @@
   "nextDevice": "Cycle through devices",
   "brightness": "Brightness",
   "follow_theme": "Follow shell theme",
-  "profileHint": "Loading a profile affects all devices and stops sync."
+  "profileHint": "Loading a profile affects all devices and stops sync.",
+  "solid": "Solid colour",
+  "spread": "Theme palette",
+  "mode": "Mode",
+  "zone": "Zone",
+  "whole": "All zones",
+  "mix": "Mix an RGB colour",
+  "last": "Last colour",
+  "done": "Done",
+  "stale": "Layout changed. Choose the mode or zone again.",
+  "automatic": "Device controls colour",
+  "oneDevice": "Select a device for modes and zones"
 }

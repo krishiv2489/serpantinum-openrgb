@@ -52,22 +52,32 @@ Popup {
             id: body
             readonly property var m: root.ctl
             readonly property var theme: root.plugin.theme
-            readonly property bool ready: m.allowed && m.validTarget   // not "busy": avoids flicker
+            readonly property bool ready: m.allowed && m.scopeValid   // not "busy": avoids flicker
             readonly property color chosen: m.role ? theme[m.role] : (m.custom || theme.mauve)
-            readonly property bool problem: !m.allowed || ["badResponse", "helperMissing", "blocked", "dependency", "python", "offline", "empty", "missing",
+            readonly property bool problem: !m.allowed || ["stale", "badResponse", "helperMissing", "blocked", "dependency", "python", "offline", "empty", "missing",
                 "ambiguous", "missingProfile", "partial", "failed", "unsupported"].includes(m.status)
-            spacing: root.plugin.s(12)
+            spacing: root.plugin.s(10)
 
+            property bool mixing: false
+            property string previous: ""
+            property var channels: [0, 0, 0]
+            function mix() {
+                const value = "#" + channels.map(n => ("0" + n.toString(16)).slice(-2)).join("").toUpperCase();
+                field.text = value;
+                m.useCustom(value);
+            }
             function showHex() { if (m.role) field.text = "#" + m.hex(chosen, 100).toUpperCase(); }
             onChosenChanged: showHex()
 
             // Header: the orb previews the colour your mouse is getting
             RowLayout {
                 Layout.preferredHeight: root.plugin.s(48)
+                Layout.maximumHeight: root.plugin.s(48)
                 spacing: root.plugin.s(12)
                 Rectangle {
                     Layout.preferredWidth: root.plugin.s(48)
                     Layout.minimumHeight: root.plugin.s(48)
+                    Layout.maximumWidth: root.plugin.s(48)
                     radius: width / 2
                     color: "#" + body.m.hex(body.chosen, body.m.intensity)
                     // Direct cycling remains available if a nested dropdown cannot open.
@@ -100,7 +110,9 @@ Popup {
                     PluginText {
                         Layout.fillWidth: true
                         text: body.problem ? root.tr(body.m.allowed ? body.m.status : "blocked") + (body.m.status === "partial" ? body.m.detail : "")
+                            : body.m.automatic ? root.tr("automatic")
                             : body.m.follow ? root.tr("following")
+                            : body.m.target === "all" ? root.tr("oneDevice")
                             : root.tr(body.m.role || "custom")
                         textFormat: Text.PlainText
                         wrapMode: Text.Wrap
@@ -133,13 +145,53 @@ Popup {
                 }
             }
 
+            RowLayout {
+                spacing: root.plugin.s(8)
+                PluginDropdown {
+                    objectName: "modePicker"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.preferredWidth: root.plugin.s(158)
+                    enabled: body.m.allowed && body.m.options.length > 0
+                    options: [root.tr("solid")].concat(body.m.options.map(m =>
+                        m.id === "palette" ? root.tr("spread") : root.clean(m.name)))
+                    placeholderText: root.tr("mode")
+                    Binding on currentIndex {
+                        value: !body.m.modeId ? 0 : !body.m.mode ? -1 :
+                            1 + body.m.options.findIndex(m => m.id === body.m.modeId)
+                    }
+                    onSelected: function(i) {
+                        if (i >= 0 && i <= body.m.options.length)
+                            body.m.selectMode(i ? body.m.options[i - 1].id : "", body.chosen);
+                    }
+                }
+                PluginDropdown {
+                    objectName: "zonePicker"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.preferredWidth: root.plugin.s(158)
+                    enabled: body.m.allowed && body.m.zones.length > 0
+                    options: [root.tr("whole")].concat(body.m.zones.map(z => root.clean(z.name)))
+                    placeholderText: root.tr("zone")
+                    Binding on currentIndex {
+                        value: !body.m.zoneId ? 0 : !body.m.zone ? -1 :
+                            1 + body.m.zones.findIndex(z => z.id === body.m.zoneId)
+                    }
+                    onSelected: function(i) {
+                        if (i >= 0 && i <= body.m.zones.length)
+                            body.m.selectZone(i ? body.m.zones[i - 1].id : "");
+                    }
+                }
+            }
+
             PluginCard {
                 Layout.fillWidth: true
-                Layout.preferredHeight: colours.implicitHeight + root.plugin.s(28)
+                Layout.preferredHeight: root.plugin.s(156)
                 opacity: body.ready ? 1 : 0.45
                 enabled: body.ready
                 ColumnLayout {
                     id: colours
+                    visible: !body.mixing
                     anchors.fill: parent
                     anchors.margins: root.plugin.s(14)
                     spacing: root.plugin.s(10)
@@ -160,6 +212,7 @@ Popup {
                                 Accessible.role: Accessible.Button
                                 Accessible.name: root.tr(modelData)
                                 function pick() {
+                                    if (body.m.automatic) body.m.modeId = "";
                                     body.m.role = modelData;
                                     body.showHex();
                                     body.m.commit(body.chosen);
@@ -185,6 +238,49 @@ Popup {
                                 }
                             }
                         }
+                        Item {
+                            id: wheel
+                            objectName: "customPicker"
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: root.plugin.s(28)
+                            activeFocusOnTab: true
+                            Accessible.role: Accessible.Button
+                            Accessible.name: root.tr("mix")
+                            function openMixer() {
+                                body.channels = [body.chosen.r, body.chosen.g, body.chosen.b].map(c => Math.round(c * 255));
+                                body.previous = body.m.lastCustom;
+                                body.mixing = true;
+                            }
+                            Keys.onSpacePressed: openMixer()
+                            Accessible.onPressAction: openMixer()
+                            HoverHandler { cursorShape: Qt.PointingHandCursor }
+                            TapHandler { onTapped: wheel.openMixer() }
+                            Canvas {
+                                anchors.centerIn: parent
+                                width: root.plugin.s(24)
+                                height: width
+                                onPaint: {
+                                    const ctx = getContext("2d");
+                                    const r = width / 2;
+                                    for (let i = 0; i < 48; ++i) {
+                                        ctx.beginPath();
+                                        ctx.moveTo(r, r);
+                                        ctx.arc(r, r, r, i * Math.PI / 24, (i + 1.4) * Math.PI / 24);
+                                        ctx.fillStyle = Qt.hsva(i / 48, 0.72, 1, 1);
+                                        ctx.fill();
+                                    }
+                                }
+                            }
+                            Rectangle {
+                                anchors.centerIn: parent
+                                width: root.plugin.s(14)
+                                height: width
+                                radius: width / 2
+                                color: body.m.role ? body.theme.surface0 : body.chosen
+                                border.width: wheel.activeFocus ? root.plugin.s(2) : 0
+                                border.color: body.theme.text
+                            }
+                        }
                     }
 
                     RowLayout {
@@ -197,6 +293,7 @@ Popup {
                         Layout.fillWidth: true
                         from: 0; to: 100; stepSize: 1; defaultValue: 100
                         value: body.m.intensity
+                        enabled: !body.m.automatic
                         accentColor: body.chosen
                         onMoved: function(val) {
                             body.m.intensity = Math.round(val);
@@ -213,9 +310,66 @@ Popup {
                         onTextEdited: function(value) {
                             const raw = value.trim().replace(/^#/, "");
                             if (!/^[0-9a-fA-F]{6}$/.test(raw)) return;   // wait for a full code
-                            body.m.custom = "#" + raw;
-                            body.m.role = "";
-                            body.m.commit(body.chosen);
+                            body.m.useCustom("#" + raw);
+                        }
+                    }
+                }
+                ColumnLayout {
+                    visible: body.mixing
+                    anchors.fill: parent
+                    anchors.margins: root.plugin.s(14)
+                    spacing: root.plugin.s(6)
+                    Repeater {
+                        model: ["red", "green", "blue"]
+                        delegate: RowLayout {
+                            id: channel
+                            required property string modelData
+                            required property int index
+                            Layout.fillWidth: true
+                            PluginText { text: ["R", "G", "B"][channel.index] }
+                            PluginSlider {
+                                id: adjust
+                                objectName: "rgb-" + channel.modelData
+                                Accessible.name: root.tr(channel.modelData)
+                                Layout.fillWidth: true
+                                from: 0
+                                to: 255
+                                stepSize: 1
+                                accentColor: body.theme[channel.modelData]
+                                Binding on value { value: body.channels[channel.index] }
+                                onMoved: function(v) {
+                                    const next = body.channels.slice();
+                                    next[channel.index] = Math.round(v);
+                                    body.channels = next;
+                                    if (!adjust.isDragging) body.mix();
+                                }
+                                onDragFinished: body.mix()
+                            }
+                            PluginText {
+                                Layout.preferredWidth: root.plugin.s(30)
+                                horizontalAlignment: Text.AlignRight
+                                text: body.channels[channel.index]
+                            }
+                        }
+                    }
+                    RowLayout {
+                        PluginButton {
+                            objectName: "lastColour"
+                            Layout.fillWidth: true
+                            enabled: !!body.previous
+                            opacity: enabled ? 1 : 0.5
+                            text: root.tr("last")
+                            onClicked: {
+                                const c = body.previous;
+                                body.channels = [1,3,5].map(i => parseInt(c.slice(i,i+2),16));
+                                body.mix();
+                            }
+                        }
+                        PluginButton {
+                            objectName: "doneMixing"
+                            Layout.fillWidth: true
+                            text: root.tr("done")
+                            onClicked: body.mixing = false
                         }
                     }
                 }
@@ -225,13 +379,14 @@ Popup {
                 PluginText { Layout.fillWidth: true; text: root.tr("follow_theme", "Follow shell theme") }
                 PluginSwitch {
                     objectName: "followSwitch"
-                    enabled: body.ready || !!body.m.follow
+                    enabled: (body.ready && !body.m.automatic) || !!body.m.follow
                     Binding on checked { value: !!body.m.follow }
                     onToggled: function(on) { body.m.setFollow(on); }
                 }
             }
 
             RowLayout {
+                Layout.preferredHeight: root.plugin.s(32)
                 spacing: root.plugin.s(8)
                 PluginButton {
                     Layout.fillWidth: true

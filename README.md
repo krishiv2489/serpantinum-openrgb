@@ -2,11 +2,12 @@
 
 # OpenRGB for Serpantinum
 
-**Match your mouse to your desktop in one click.**
+**Set a colour, tune a zone or let your lighting follow Serpantinum.**
 
 [Install](#install-on-cachyos-or-arch) · [Controls](#use) · [Testing](docs/TESTING.md) · [Contribute](CONTRIBUTING.md) · [MIT](LICENSE)
 
-<img src="preview.png" width="410" alt="OpenRGB popup with a mouse selected, nine theme colours and intensity at 75%">
+<img src="preview.png" width="340" alt="OpenRGB popup with a mouse selected, nine theme colours and intensity at 75%">
+<img src="docs/mixer.png" width="340" alt="RGB mixer with three channel sliders and last-colour recall">
 
 *Qt layout preview with sample inventory and substitute controls.*
 
@@ -17,11 +18,14 @@ Choose a device, tap a colour and turn on **Follow shell theme**. Change your Se
 | Control | What it changes |
 | --- | --- |
 | Swatch or complete hex code | Live colour on the selected device or group |
+| Colour wheel | Three channels from 0 to 255 and last custom colour recall |
+| Mode | A native effect, solid colour or a palette across addressable LEDs |
+| Zone | Whole device, an OpenRGB zone or an individual LED on small devices |
 | Follow shell theme | The chosen theme role at your preferred intensity |
 | Lights off | Black on the current target |
 | Global profile | A saved OpenRGB configuration across devices |
 
-> **Development build 0.1.0** · Serpantinum API 1 · `krishiv.openrgb`
+> **Development build 0.2.0** · Serpantinum API 1 · `krishiv.openrgb`
 > The bridge has protocol tests. Live shell and hardware verification are pending.
 
 ## Install on CachyOS or Arch
@@ -54,6 +58,20 @@ Use a running Serpantinum shell with the plugin CLI. Keep the extracted folder i
 5. In Settings → Bar → General drag **OpenRGB** onto the bar. Click the bar icon and select the mouse before tapping a swatch. **All compatible devices** is the default on first use. Check the device before choosing all devices.
 
 ## Use
+
+### Modes and zones
+
+Pick one device first. In the left menu, **Solid colour** uses the existing automatic Direct or Static selection. The other entries come from that controller. A native effect with its own colour source stops theme sync. Tap a swatch to return to manual colour. **Theme palette** distributes shell colours across multiple addressable LEDs, starting with your chosen swatch. Turn on Follow shell theme to keep them updated.
+
+The right menu selects a zone. On devices with a single zone and 2–32 LEDs, it also lists individual LEDs. For a G203, try different colours for each reported LED to identify its physical position. OpenRGB determines the available controls. A device can expose fewer regions than its vendor software.
+
+Only modes with per-LED control appear for a selected zone. Switch to **All zones** for whole-device effects. Changes to the hardware mode itself can affect the entire device. Each colour write targets the selected region. One selection can follow theme changes at a time. If you switch zones with sync enabled, sync moves to the new selection.
+
+### Colour mixer
+
+Click the rainbow circle at the end of the swatches. Adjust red, green and blue independently. Release a slider to send your mix at the current brightness. **Last colour** recalls the custom value saved before you opened the mixer. **Done** returns to the swatches. A custom colour leaves palette mode and stops theme sync.
+
+### Quick controls
 
 - Choose a target from the dropdown or tap the round mouse preview to cycle through individual devices. If sync is active it follows the new target. The previous device keeps its last colour.
 - Tap a swatch to apply it. Rapid edits settle for 150 ms before a manual write. Brightness scales the channels and commits when you release the slider.
