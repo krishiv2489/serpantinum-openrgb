@@ -3,7 +3,7 @@
   "api": 1,
   "id": "krishiv.openrgb",
   "name": "@name",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "@description",
   "authors": ["Krishiv"],
   "license": "MIT",
@@ -17,7 +17,7 @@
       { "id": "rgb", "name": "@name", "icon": "󰌶", "face": "BarRGB.qml" }
     ],
     "popups": [
-      { "id": "lights", "file": "Lights.qml", "width": 340, "height": 368 }
+      { "id": "lights", "file": "Lights.qml", "width": 360, "height": 420 }
     ],
     "settings": [
       { "key": "tint", "type": "switch", "label": "@tint", "default": true }

@@ -37,7 +37,7 @@ for k, v in items.items():
 )
 (p / "Test.qml").write_text("""import QtQuick
 Item {
-    width:340; height:368
+    width:360; height:420
     id:ctx
     property var permissions:ctx
     property bool permitted: false
@@ -65,6 +65,7 @@ Item {
     property var theme:ctx
     property color subtext0:"gray"
     property color base:"black"
+    property color surface0:"gray"
     property color surface1:"gray"
     property color surface2:"gray"
     property color crust:"gray"
@@ -94,7 +95,10 @@ Item {
         return true
     }
     function setup(){
-        inventory=[{id:"one",name:"Mouse"},{id:"two",name:"Keyboard"}]
+        inventory=[{id:"one",name:"Mouse",ledCount:3,
+            modes:[{id:"rgb",name:"Direct",colour:true,perLed:true},
+                   {id:"cycle",name:"Cycle",colour:false,perLed:false}],
+            zones:[{id:"logo",name:"Logo",count:1}]},{id:"two",name:"Keyboard"}]
         worker.refresh(false)
     }
 
@@ -194,6 +198,31 @@ r.burst(10)
 r.profile()
 QTest.qWait(250)
 assert not r.property("syncing") and r.property("last") == "profile/Dark"
+click("customPicker")
+find(r, "rgb-red").moved.emit(255)
+QTest.qWait(220)
+assert r.property("last") == "paint/one/ff00ff", r.property("last")
+click("lastColour")
+QTest.qWait(220)
+assert r.property("last") == "paint/one/aa4400"
+click("doneMixing")
+modes = find(r, "modePicker")
+zones = find(r, "zonePicker")
+modes.selected.emit(1, "Theme palette")
+QTest.qWait(230)
+assert r.property("last").startswith("paint/one/800080///800080"), r.property("last")
+modes.selected.emit(3, "Cycle")
+QTest.qWait(230)
+assert r.property("last").endswith("/cycle//")
+assert not find(r, "followSwitch").isEnabled()
+zones.selected.emit(1, "Logo")
+click("swatch-blue")
+QTest.qWait(230)
+assert r.property("last") == "paint/one/0000ff//logo/"
+r.startSync()
+QTest.qWait(650)
+assert r.property("last") == "paint/one/0000ff//logo/"
+assert r.property("syncing")
 before = r.property("count")
 r.burst(10)
 r.setProperty("permitted", False)

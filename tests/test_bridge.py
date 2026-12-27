@@ -112,8 +112,9 @@ class ProtocolTests(unittest.TestCase):
                           None, None, None, None, None, None, None, None,
                           None, u.ModeColors.PER_LED, None)
         data = u.ControllerData("Mouse", u.MetaData("Maker", "Test", "1", "s", "usb"),
-                                u.DeviceType.MOUSE, [u.LEDData("LED", 0)], [], [mode],
-                                [u.RGBColor(0, 0, 0)], 0)
+                                u.DeviceType.MOUSE, [u.LEDData(str(i), i) for i in range(3)],
+                                [u.ZoneData("Shell", u.ZoneType.LINEAR, 3, 3, 3, 0, 0)],
+                                [mode], [u.RGBColor(0, 0, 0)] * 3, 0)
         with socketserver.TCPServer(("127.0.0.1", 0), Fixture) as server:
             server.controller = data.pack(3)
             server.writes = []
@@ -125,10 +126,18 @@ class ProtocolTests(unittest.TestCase):
                 self.assertEqual(listing["profiles"], ["Night"])
                 key = listing["devices"][0]["id"]
                 self.assertEqual(bridge.execute(client, ["paint", key, "ab1234"])["status"], "sent")
+                zones = listing["devices"][0]["zones"]
+                self.assertEqual(len(zones), 4)
+                for zone, rgb in [(zones[0], "aabbcc"), (zones[2], "112233")]:
+                    result = bridge.execute(client, ["paint", key, rgb, "", zone["id"], ""])
+                    self.assertEqual(result["status"], "sent")
                 bridge.execute(client, ["profile", "Night"])
             finally:
                 client.disconnect()
                 thread.join(2)
             writes = dict(server.writes)
             self.assertEqual(writes[1050][-4:], bytes.fromhex("ab123400"))
+            self.assertEqual(writes[1051][4:], struct.pack("<iH", 0, 3) + bytes.fromhex("aabbcc00") * 3)
+            self.assertEqual(writes[1052], struct.pack("<i", 1) + bytes.fromhex("11223300"))
+            self.assertEqual(sum(k == 1050 for k, _ in server.writes), 1)
             self.assertIn(b"Night", writes[152])

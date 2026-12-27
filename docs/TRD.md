@@ -13,3 +13,9 @@ plugin.exec starts one bounded Python process per operation with separate argume
 Use Direct or Static where supported, then a colour-capable active mode. Skip incompatible devices. Aggregate partial results, never silently retry failed devices in a tight loop. A timeout or failure can leave some lights changed. Profile operations affect the whole server. No rollback. OpenRGB may persist changes according to its device drivers.
 
 Theme changes restart a short debounce. One pending change can follow a busy request. Startup sync is opt-in via the saved configuration. No idle polling. Refresh explicitly after hotplug or a failed connection. Stopping suppresses future work, an in-flight command can finish.
+
+## Device capabilities in 0.2
+
+The existing scan adds controller modes, nonempty zones and small-device LED targets. The three-argument paint path remains the default. Scoped paints append a mode token, region token and optional packed RGB palette. Rebuild tokens on each request, reject stale or ambiguous targets and never substitute a whole-device write for a missing zone. Native modes are device-wide. Independent writes use OpenRGB zone and single-LED operations in a per-LED mode. The theme palette is a static pattern updated on theme events, without an animation daemon.
+
+The design follows the [OpenRGB SDK](https://openrgb.org/sdk.html). The [Effects Plugin](https://openrgb.org/plugins.html) informed the Direct-mode capability check. [OpenRGB Accent Color Sync](https://extensions.gnome.org/extension/8331/openrgb-accent-color-sync/) inspired the desktop accent workflow. The plugin does not bundle these projects or run the Effects Plugin.
