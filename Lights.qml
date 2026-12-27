@@ -5,23 +5,45 @@ import qs.sdk
 Popup {
     id: root
     readonly property var ctl: plugin ? plugin.main : null
-    function tr(key) { return plugin ? plugin.t(key, key) : ""; }
-    function s(value) { return plugin ? plugin.s(value) : value; }
-    function label(value) { return String(value).replace(/[<>\r\n]/g, " "); }
-    function openPanel() { if (shown && ctl) ctl.refresh(false); }
-    onShownChanged: openPanel()
-    onCtlChanged: openPanel()
+    property real intro: 0          // 0 = hidden, 1 = fully open
+    property var done: null         // shell callback, run after the exit animation
+
+    function tr(key, fallback) { return plugin ? plugin.t(key, fallback || key) : ""; }
+    function clean(v) { return String(v).replace(/[<>\r\n]/g, " "); }
+    readonly property bool canScan: shown && !!ctl && ctl.allowed
+    // The shell calls this before closing; it waits until done() runs
+    function startExit(cb) { done = cb; enter.stop(); leave.restart(); }
+
+    onCanScanChanged: if (canScan) ctl.refresh(false)
+    onVisibleChanged: { intro = 0; if (visible) enter.restart(); }
+    Component.onCompleted: if (visible) enter.restart()
+
+    NumberAnimation { id: enter; target: root; property: "intro"; to: 1; duration: 600; easing.type: Easing.OutExpo }
+    SequentialAnimation {
+        id: leave
+        NumberAnimation { target: root; property: "intro"; to: 0; duration: 160; easing.type: Easing.InQuart }
+        ScriptAction {
+            script: {
+                const callback = root.done;
+                root.done = null;
+                if (typeof callback === "function") callback();
+            }
+        }
+    }
 
     PluginCard {
         anchors.fill: parent
         baseColor: root.plugin ? root.plugin.theme.base : "transparent"
-    }
+        opacity: root.intro
+        scale: 0.95 + 0.05 * root.intro
+        transform: Translate { y: root.plugin ? root.plugin.s(20) * (1 - root.intro) : 0 }
 
-    Loader {
-        anchors.fill: parent
-        anchors.margins: root.s(16)
-        active: !!root.ctl
-        sourceComponent: panel
+        Loader {
+            anchors.fill: parent
+            anchors.margins: root.plugin ? root.plugin.s(16) : 0
+            active: !!root.ctl
+            sourceComponent: panel
+        }
     }
 
     Component {
@@ -30,200 +52,211 @@ Popup {
             id: body
             readonly property var m: root.ctl
             readonly property var theme: root.plugin.theme
-            readonly property bool syncing: !!m.follow
-            readonly property bool available: m.allowed && !m.busy
-            readonly property bool canPaint: available && m.validTarget
-            readonly property string raw: field.text.trim().replace(/^#/, "")
-            readonly property bool valid: m.role !== "" || /^[a-fA-F0-9]{6}$/.test(raw)
-            readonly property color chosen: m.role ? theme[m.role] : (valid ? "#" + raw : theme.surface2)
-            readonly property string message: !m.allowed ? "blocked" : m.busy ? "busy" :
-                !valid && !m.role ? "invalid" : syncing && ["ready","sent","idle"].includes(m.status)
-                    ? "following" : m.status
-            property string profileName: ""
-            spacing: root.s(10)
+            readonly property bool ready: m.allowed && m.validTarget   // not "busy": avoids flicker
+            readonly property color chosen: m.role ? theme[m.role] : (m.custom || theme.mauve)
+            readonly property bool problem: !m.allowed || ["badResponse", "helperMissing", "blocked", "dependency", "python", "offline", "empty", "missing",
+                "ambiguous", "missingProfile", "partial", "failed", "unsupported"].includes(m.status)
+            spacing: root.plugin.s(12)
 
+            function showHex() { if (m.role) field.text = "#" + m.hex(chosen, 100).toUpperCase(); }
+            onChosenChanged: showHex()
+
+            // Header: the orb previews the colour your mouse is getting
             RowLayout {
-                Layout.fillWidth: true
-                PluginIcon {
-                    text: "󰏘"
-                    color: body.theme.mauve
-                    font.pixelSize: root.s(19)
+                Layout.preferredHeight: root.plugin.s(48)
+                spacing: root.plugin.s(12)
+                Rectangle {
+                    Layout.preferredWidth: root.plugin.s(48)
+                    Layout.minimumHeight: root.plugin.s(48)
+                    radius: width / 2
+                    color: "#" + body.m.hex(body.chosen, body.m.intensity)
+                    // Direct cycling remains available if a nested dropdown cannot open.
+                    objectName: "deviceOrb"
+                    Accessible.role: Accessible.Button
+                    Accessible.name: root.tr("nextDevice")
+                    activeFocusOnTab: body.m.devices.length > 0
+                    function nextDevice() {
+                        const devices = body.m.devices;
+                        if (!devices.length) return;
+                        const i = devices.findIndex(d => d.id === body.m.target);
+                        body.m.chooseDevice(devices[(i + 1) % devices.length].id);
+                    }
+                    Keys.onSpacePressed: nextDevice()
+                    Accessible.onPressAction: nextDevice()
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+                    TapHandler { onTapped: parent.nextDevice() }
+                    Behavior on color { ColorAnimation { duration: 250 } }
+                    PluginIcon {
+                        anchors.centerIn: parent
+                        text: "󰍽"
+                        font.pixelSize: root.plugin.s(22)
+                        color: parent.color.hslLightness > 0.45 ? "black" : "white"
+                    }
                 }
-                PluginText {
+                ColumnLayout {
                     Layout.fillWidth: true
-                    text: root.tr("name")
-                    font.bold: true
-                    font.pixelSize: root.s(16)
+                    spacing: root.plugin.s(2)
+                    PluginText { text: "OpenRGB"; font.bold: true; font.pixelSize: root.plugin.s(17) }
+                    PluginText {
+                        Layout.fillWidth: true
+                        text: body.problem ? root.tr(body.m.allowed ? body.m.status : "blocked") + (body.m.status === "partial" ? body.m.detail : "")
+                            : body.m.follow ? root.tr("following")
+                            : root.tr(body.m.role || "custom")
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                        maximumLineCount: 2
+                        elide: Text.ElideRight
+                        color: body.problem ? body.theme.red : body.theme.subtext0
+                        font.pixelSize: root.plugin.s(11)
+                    }
                 }
                 PluginIconButton {
                     icon: "󰑐"
                     Accessible.name: root.tr("refresh")
-                    enabled: body.available
-                    opacity: enabled ? 1 : 0.4
                     onClicked: body.m.refresh(true)
                 }
             }
+
             PluginDropdown {
-                id: targets
                 Layout.fillWidth: true
-                enabled: body.available && !body.syncing && body.m.devices.length > 0
-                options: [root.tr("all")].concat(body.m.devices.map((d, i) => (i + 1) + " · " + root.label(d.name)))
+                objectName: "targets"
+                enabled: body.m.allowed && body.m.devices.length > 0
+                options: enabled ? [root.tr("all")].concat(body.m.devices.map(d => root.clean(d.name))) : []
                 placeholderText: root.tr("target")
                 Binding on currentIndex {
-                    value: body.m.target === "all" ? 0 : body.m.devices.findIndex(d => d.id === body.m.target) < 0
-                        ? -1 : 1 + body.m.devices.findIndex(d => d.id === body.m.target)
+                    value: !body.m.validTarget ? -1 : body.m.target === "all" ? 0 :
+                        1 + body.m.devices.findIndex(d => d.id === body.m.target)
                 }
                 onSelected: function(index) {
-                    body.m.target = index === 0 ? "all" : body.m.devices[index - 1].id;
-                    root.plugin.setSetting("target", body.m.target);
-                    body.m.status = body.m.validTarget ? "ready" : "ambiguous";
-                    body.m.detail = "";
+                    if (index >= 0 && index <= body.m.devices.length)
+                        body.m.chooseDevice(index === 0 ? "all" : body.m.devices[index - 1].id);
                 }
             }
+
             PluginCard {
                 Layout.fillWidth: true
-                Layout.preferredHeight: root.s(164)
+                Layout.preferredHeight: colours.implicitHeight + root.plugin.s(28)
+                opacity: body.ready ? 1 : 0.45
+                enabled: body.ready
                 ColumnLayout {
+                    id: colours
                     anchors.fill: parent
-                    anchors.margins: root.s(14)
-                    spacing: root.s(8)
+                    anchors.margins: root.plugin.s(14)
+                    spacing: root.plugin.s(10)
+
+                    // Theme swatches: one tap applies, no Apply button
                     RowLayout {
-                        Layout.fillWidth: true
-                        spacing: root.s(5)
+                        spacing: 0
                         Repeater {
                             model: body.m.roles
-                            delegate: Rectangle {
+                            delegate: Item {
                                 id: swatch
+                                objectName: "swatch-" + modelData
                                 required property string modelData
+                                readonly property bool picked: body.m.role === modelData
                                 Layout.fillWidth: true
-                                Layout.preferredHeight: root.s(28)
-                                radius: Math.min(width, height) / 2
-                                color: body.theme[modelData]
+                                Layout.preferredHeight: root.plugin.s(28)
+                                activeFocusOnTab: true
                                 Accessible.role: Accessible.Button
                                 Accessible.name: root.tr(modelData)
-                                activeFocusOnTab: true
-                                enabled: !body.syncing && !body.m.busy
-                                border.width: activeFocus || hover.hovered ? root.s(2) : 0
-                                border.color: body.theme.text
                                 function pick() {
                                     body.m.role = modelData;
-                                    field.text = "#" + body.m.hex(color, 100).toUpperCase();
+                                    body.showHex();
+                                    body.m.commit(body.chosen);
                                 }
                                 Keys.onSpacePressed: pick()
                                 Accessible.onPressAction: pick()
                                 HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
                                 TapHandler { onTapped: swatch.pick() }
-                                Rectangle {
+                                Rectangle {   // selection ring
                                     anchors.centerIn: parent
-                                    width: root.s(9)
-                                    height: width
-                                    radius: width / 2
-                                    color: body.theme.crust
-                                    visible: body.m.role === swatch.modelData
+                                    width: root.plugin.s(28); height: width; radius: width / 2
+                                    color: "transparent"
+                                    border.width: root.plugin.s(2)
+                                    border.color: body.theme[swatch.modelData]
+                                    visible: swatch.picked || swatch.activeFocus
+                                }
+                                Rectangle {   // the dot itself shrinks inside the ring
+                                    anchors.centerIn: parent
+                                    width: root.plugin.s(swatch.picked ? 18 : hover.hovered ? 26 : 22)
+                                    height: width; radius: width / 2
+                                    color: body.theme[swatch.modelData]
+                                    Behavior on width { NumberAnimation { duration: 200; easing.type: Easing.OutBack } }
                                 }
                             }
                         }
                     }
+
                     RowLayout {
-                        PluginText {
-                            Layout.fillWidth: true
-                            text: root.tr(body.m.role || "custom")
-                            elide: Text.ElideRight
-                        }
-                        Rectangle {
-                            width: root.s(18)
-                            height: width
-                            radius: width / 2
-                            color: "#" + body.m.hex(body.chosen, body.m.intensity)
-                        }
-                        PluginInput {
-                            id: field
-                            Layout.preferredWidth: root.s(117)
-                            enabled: !body.syncing && !body.m.busy
-                            placeholderText: "#RRGGBB"
-                            Component.onCompleted: text = body.m.role ? "#" + body.m.hex(body.chosen, 100).toUpperCase() : body.m.custom
-                            onTextEdited: function(value) { body.m.custom = value; body.m.role = ""; }
-                            onCleared: { body.m.custom = ""; body.m.role = ""; }
-                            Connections {
-                                target: body
-                                function onChosenChanged() {
-                                    if (body.m.role) field.text = "#" + body.m.hex(body.chosen, 100).toUpperCase();
-                                }
-                            }
-                        }
-                    }
-                    RowLayout {
-                        PluginText { text: root.tr("intensity"); Layout.fillWidth: true }
-                        PluginText { text: body.m.intensity + "%"; color: body.theme.subtext1 }
+                        PluginText { Layout.fillWidth: true; text: root.tr("brightness", "Brightness") }
+                        PluginText { text: body.m.intensity + "%"; color: body.theme.subtext0 }
                     }
                     PluginSlider {
+                        id: level
+                        objectName: "brightness"
                         Layout.fillWidth: true
-                        enabled: !body.syncing && !body.m.busy
-                        from: 0
-                        to: 100
-                        stepSize: 1
+                        from: 0; to: 100; stepSize: 1; defaultValue: 100
                         value: body.m.intensity
-                        onMoved: function(val) { body.m.intensity = Math.round(val); }
+                        accentColor: body.chosen
+                        onMoved: function(val) {
+                            body.m.intensity = Math.round(val);
+                            if (!level.isDragging) body.m.commit(body.chosen);
+                        }
+                        onDragFinished: body.m.commit(body.chosen)
+                    }
+                    PluginInput {
+                        id: field
+                        objectName: "hexField"
+                        Layout.fillWidth: true
+                        placeholderText: "#RRGGBB"
+                        Component.onCompleted: text = "#" + body.m.hex(body.chosen, 100).toUpperCase()
+                        onTextEdited: function(value) {
+                            const raw = value.trim().replace(/^#/, "");
+                            if (!/^[0-9a-fA-F]{6}$/.test(raw)) return;   // wait for a full code
+                            body.m.custom = "#" + raw;
+                            body.m.role = "";
+                            body.m.commit(body.chosen);
+                        }
                     }
                 }
             }
+
             RowLayout {
-                Layout.fillWidth: true
-                PluginButton {
-                    Layout.fillWidth: true
-                    text: root.tr(body.syncing ? "stop" : "sync")
-                    enabled: body.syncing || (body.canPaint && !!body.m.role)
-                    opacity: enabled ? 1 : 0.45
-                    onClicked: body.syncing ? body.m.stop() : body.m.start()
-                }
-                PluginButton {
-                    Layout.fillWidth: true
-                    text: root.tr("off")
-                    enabled: body.canPaint
-                    opacity: enabled ? 1 : 0.45
-                    onClicked: body.m.apply("000000")
-                }
-                PluginButton {
-                    Layout.fillWidth: true
-                    text: root.tr("apply")
-                    enabled: body.canPaint && body.valid && !body.syncing
-                    opacity: enabled ? 1 : 0.45
-                    accentColor: body.theme.mauve
-                    textColor: body.theme.crust
-                    onClicked: body.m.apply(body.m.hex(body.chosen, body.m.intensity))
+                PluginText { Layout.fillWidth: true; text: root.tr("follow_theme", "Follow shell theme") }
+                PluginSwitch {
+                    objectName: "followSwitch"
+                    enabled: body.ready || !!body.m.follow
+                    Binding on checked { value: !!body.m.follow }
+                    onToggled: function(on) { body.m.setFollow(on); }
                 }
             }
-            PluginText {
-                text: root.tr("global")
-                font.pixelSize: root.s(11)
-                color: body.theme.subtext1
-            }
+
             RowLayout {
-                Layout.fillWidth: true
+                spacing: root.plugin.s(8)
+                PluginButton {
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: root.plugin.s(126)
+                    Layout.minimumWidth: 0
+                    icon: "󰐥"
+                    text: root.tr("off", "Lights off")
+                    enabled: body.ready
+                    onClicked: body.m.off()
+                }
                 PluginDropdown {
                     Layout.fillWidth: true
+                    Layout.preferredWidth: root.plugin.s(174)
                     Layout.minimumWidth: 0
-                    enabled: body.available && options.length > 0
-                    options: body.m.profiles.map(p => root.label(p))
-                    placeholderText: root.tr(options.length ? "profile" : "none")
-                    Binding on currentIndex { value: body.m.profiles.indexOf(body.profileName) }
-                    onSelected: function(index) { body.profileName = body.m.profiles[index]; }
+                    visible: body.m.profiles.length > 0
+                    options: body.m.profiles.map(p => root.clean(p))
+                    placeholderText: root.tr("profile", "Profile")
+                    id: profiles
+                    Accessible.description: root.tr("profileHint")
+                    currentIndex: -1
+                    onSelected: function(index) {
+                        body.m.loadProfile(body.m.profiles[index]);
+                        profiles.currentIndex = -1;
+                    }
                 }
-                PluginButton {
-                    text: root.tr("load")
-                    enabled: body.available && !!body.profileName && body.m.profiles.includes(body.profileName)
-                    opacity: enabled ? 1 : 0.45
-                    onClicked: body.m.loadProfile(body.profileName)
-                }
-            }
-            PluginText {
-                Layout.fillWidth: true
-                Layout.preferredHeight: root.s(34)
-                text: root.tr(body.message) + (body.message === "partial" ? body.m.detail : "")
-                textFormat: Text.PlainText
-                wrapMode: Text.Wrap
-                color: body.theme.subtext1
-                font.pixelSize: root.s(12)
             }
         }
     }

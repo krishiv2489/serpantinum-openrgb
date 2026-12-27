@@ -6,7 +6,7 @@
 
 ## Boundaries
 
-BarFace opens the anchored Popup. A single PluginMain owns inventory, saved sync configuration and the busy flag. Popup edits are drafts until applied. Shell UI colours come from plugin.theme. RGB intensity multiplies each channel before transmission, independent of hardware brightness registers.
+BarFace opens the anchored Popup. A single PluginMain owns inventory, saved sync configuration and the busy flag. Manual colour edits share one 150 ms timer and a single pending command. The command carries its original target. Changing devices invalidates queued writes. Profile changes supersede pending colours. Shell UI colours come from plugin.theme. RGB intensity multiplies each channel before transmission, independent of hardware brightness registers.
 
 plugin.exec starts one bounded Python process per operation with separate arguments. Only exec is required. The helper uses the [OpenRGB SDK client](https://openrgb-python.readthedocs.io/en/stable/pages/api.html) on loopback port 6742. No CLI text scraping, subprocess shell or direct USB. Isolate the dependency outside the linked directory. A fresh inventory precedes every request. Hash controller metadata to avoid retaining raw serials in settings. Duplicate identities block individual writes. Location changes can require reselection. Identical devices without serials cannot be distinguished if swapped at the same location.
 

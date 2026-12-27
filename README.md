@@ -12,14 +12,14 @@
 
 </div>
 
-Choose a device, pick a shell colour and press **Start sync**. Change your Serpantinum theme and the selected device follows it. Your other devices keep their own lighting.
+Choose a device, tap a colour and turn on **Follow shell theme**. Change your Serpantinum theme and the selected device follows it. Your other devices keep their own lighting.
 
 | Control | What it changes |
 | --- | --- |
-| Apply | One colour on the selected device or group |
-| Start sync | The chosen theme role at your preferred intensity |
-| Lights out | Black on the current target |
-| Load profile | A saved OpenRGB configuration across devices |
+| Swatch or complete hex code | Live colour on the selected device or group |
+| Follow shell theme | The chosen theme role at your preferred intensity |
+| Lights off | Black on the current target |
+| Global profile | A saved OpenRGB configuration across devices |
 
 > **Development build 0.1.0** · Serpantinum API 1 · `krishiv.openrgb`
 > The bridge has protocol tests. Live shell and hardware verification are pending.
@@ -51,14 +51,16 @@ Use a running Serpantinum shell with the plugin CLI. Keep the extracted folder i
 
 4. In Settings → Plugins enable OpenRGB and grant **Run programs**. This permission runs python3 in isolated mode with the bundled bridge.py. The client connects only to 127.0.0.1. No internet connection is needed at runtime.
 
-5. In Settings → Bar → General drag **OpenRGB** onto the bar. Click the palette icon, select the mouse, select a swatch and click **Apply**. Check the device before choosing all devices.
+5. In Settings → Bar → General drag **OpenRGB** onto the bar. Click the bar icon and select the mouse before tapping a swatch. **All compatible devices** is the default on first use. Check the device before choosing all devices.
 
 ## Use
 
-- Apply sends the preview colour once. Hex input accepts six digits with an optional #. Intensity scales the RGB channels.
-- Start sync follows the selected theme role and intensity, including after shell restart. Stop sync unlocks the controls. It leaves the last colour in place. The optional icon tint indicates the selected sync role, not hardware feedback.
-- Lights out sends black and stops sync. Hardware may keep status LEDs on. Reapply a colour or load a profile to restore lighting.
-- Load requests a saved global OpenRGB profile and stops sync. Profiles can change other devices. Create complex effects in OpenRGB and save them there first.
+- Choose a target from the dropdown or tap the round mouse preview to cycle through individual devices. If sync is active it follows the new target. The previous device keeps its last colour.
+- Tap a swatch to apply it. Rapid edits settle for 150 ms before a manual write. Brightness scales the channels and commits when you release the slider.
+- Follow shell theme tracks the selected role and brightness across restarts. Switching it off leaves the last colour in place. Picking a different swatch while following changes the tracked role.
+- Enter six hex digits with an optional # for a custom colour. A complete code exits sync. Enabling sync from a custom colour selects mauve.
+- Lights off sends black and stops sync. Hardware status LEDs may remain on. Tap a swatch to restore colour.
+- Choosing a saved global profile immediately stops sync and affects all devices. This menu appears only if OpenRGB reports profiles.
 - Refresh after hotplug, server restart or a failed sync. Refresh retries active sync. Merely opening the popup requests inventory. It does not start a new sync.
 - Only one target or the whole compatible group can follow the theme at once. An active effect can be replaced by Direct or Static. A driver without supported colour control can still participate through an OpenRGB profile. A sent result confirms a software request only.
 
