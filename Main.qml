@@ -16,7 +16,10 @@ PluginMain {
     property string status: "idle"
     property string detail: ""
     property bool busy: false
-    property bool pending: false
+    // Only the newest intent survives. A request already sent can finish.
+    property var wanted: null
+    property int generation: 0
+    property bool retrySync: false
     property bool scanPending: false
     property bool initialized: false
     property string lastSent: ""
@@ -33,7 +36,7 @@ PluginMain {
     function restore() {
         if (!plugin || initialized) return;
         const saved = plugin.setting("follow", null);
-        target = plugin.setting("target", "");
+        target = plugin.setting("target", "all") || "all";
         if (saved && roles.includes(saved.role) && typeof saved.target === "string"
             && saved.target && Number.isInteger(saved.level) && saved.level >= 0 && saved.level <= 100) {
             target = saved.target;
@@ -48,11 +51,19 @@ PluginMain {
     Component.onCompleted: restore()
     onLoaded: restore()
     onPluginChanged: restore()
-    onThemeHexChanged: if (follow && initialized) debounce.restart()
+    onThemeHexChanged: {
+        if (follow && initialized) {
+            ++generation;
+            wanted = null;
+            lastSent = "";
+            debounce.restart();
+        }
+    }
     onAllowedChanged: {
         if (!allowed) {
             debounce.stop();
-            pending = scanPending = false;
+            clearIntent();
+            scanPending = false;
             lastSent = "";
             devices = [];
             profiles = [];
@@ -65,71 +76,133 @@ PluginMain {
         onTriggered: root.sync()
     }
 
-    function sync() {
-        if (!follow || !allowed || !themeHex || lastSent === themeHex) return;
-        if (busy) pending = true;
-        else request(["paint", follow.target, themeHex]);
+    Timer {
+        id: send
+        interval: 150
+        onTriggered: root.flush()
     }
 
-    function start() {
-        if (!validTarget || busy || !allowed || !roles.includes(role)) return;
-        syncProblem = "";
-        follow = {target: target, role: role, level: intensity};
-        plugin.setSetting("follow", follow);
-        lastSent = "";
-        sync();
+    function clearIntent() {
+        ++generation;
+        send.stop();
+        debounce.stop();
+        wanted = null;
+        retrySync = false;
+    }
+
+    function sync() {
+        if (!follow || !allowed || !themeHex || lastSent === themeHex) return;
+        wanted = ["paint", follow.target, themeHex];
+        flush();
+    }
+
+    function flush() {
+        if (busy || !allowed || !wanted || send.running) return;
+        const args = wanted;
+        wanted = null;
+        if (args[0] === "paint" && (args[1] !== target || (!follow && !validTarget))) return;
+        if (args[0] === "profile" && !profiles.includes(args[1])) {
+            status = "missingProfile";
+            return;
+        }
+        request(args);
     }
 
     function stop() {
-        debounce.stop();
-        pending = false;
-        lastSent = "";
+        clearIntent();
+        lastSent = syncProblem = "";
         if (follow) {
             follow = null;
-            syncProblem = "";
             plugin.setSetting("follow", false);
             status = "idle";
         }
     }
 
-    function apply(value) {
-        if (busy || !allowed || !validTarget) return;
+    function queue(value) {
+        if (!allowed || !validTarget) return;
         stop();
-        request(["paint", target, value]);
+        wanted = ["paint", target, value];
+        send.restart();
+    }
+
+    function off() { queue("000000"); }
+
+    function commit(colour) {
+        if (!allowed || !validTarget) return;
+        if (follow && role) setFollow(true);
+        else queue(hex(colour, intensity));
+    }
+
+    function setFollow(on) {
+        if (!on) { stop(); return; }
+        if (!allowed || !validTarget) return;
+        clearIntent();
+        if (!role) role = "mauve";
+        follow = {target: target, role: role, level: intensity};
+        plugin.setSetting("follow", follow);
+        syncProblem = lastSent = "";
+        debounce.restart();
     }
 
     function loadProfile(name) {
-        if (busy || !allowed || !profiles.includes(name)) return;
+        if (!allowed || !profiles.includes(name)) return;
         stop();
-        request(["profile", name]);
+        wanted = ["profile", name];
+        flush();
+    }
+
+    function chooseDevice(id) {
+        if (!allowed || !devices.length) return;
+        if (id !== "all" && devices.filter(d => d.id === id).length !== 1) {
+            status = devices.some(d => d.id === id) ? "ambiguous" : "missing";
+            return;
+        }
+        if (id === target) return;
+        clearIntent();
+        target = id;
+        plugin.setSetting("target", id);
+        status = "ready";
+        detail = "";
+        if (follow) setFollow(true);
     }
 
     function refresh(retry) {
         if (!allowed) return;
-        if (retry && follow) {
-            lastSent = "";
-            pending = true;
-        }
+        if (retry && follow) retrySync = true;
         if (busy) scanPending = true;
         else request(["scan"]);
     }
 
     function request(args) {
         if (busy || !allowed) return;
+        const ticket = generation;
+        const scan = args[0] === "scan";
         busy = true;
         const argv = ["python3", "-I", plugin.path + "/bridge.py"].concat(args);
         const launched = plugin.exec(argv, (code, out, err) => {
             let result = {status: code === -1 ? "python" : "failed"};
             if (code === 0) {
-                try { result = JSON.parse(out); } catch (_) {}
+                try {
+                    const data = JSON.parse(out.trim());
+                    if (data && typeof data.status === "string") result = data;
+                    else result.status = "badResponse";
+                } catch (_) { result.status = "badResponse"; }
+            } else if (code === 2 && String(err).includes("bridge.py")) {
+                result.status = "helperMissing";
             }
             busy = false;
             if (!allowed) return;
+            if (!scan && ticket !== generation) {
+                nextRequest();
+                return;
+            }
             status = result.status;
             detail = status === "partial" ? " (" + result.sent + "/" + result.total + ")" : "";
             if (args[0] === "scan") {
-                devices = result.devices || [];
-                profiles = result.profiles || [];
+                const found = Array.isArray(result.devices) ? result.devices : [];
+                const saved = Array.isArray(result.profiles) ? result.profiles : [];
+                if (JSON.stringify(found) !== JSON.stringify(devices)) devices = found;
+                if (JSON.stringify(saved) !== JSON.stringify(profiles)) profiles = saved;
                 if (status === "ready" && !devices.length) status = "empty";
                 if (status === "ready" && target && !validTarget)
                     status = devices.some(d => d.id === target) ? "ambiguous" : "missing";
@@ -143,17 +216,26 @@ PluginMain {
                 status = syncProblem;
                 detail = syncDetail;
             }
-            if (scanPending) {
-                scanPending = false;
-                refresh(false);
-            } else if (pending) {
-                pending = false;
-                if (follow && !["offline", "dependency", "python"].includes(status)) debounce.restart();
+            if (scan && retrySync && !scanPending) {
+                retrySync = false;
+                if (validTarget && follow) {
+                    lastSent = "";
+                    debounce.restart();
+                }
             }
+            nextRequest();
         });
         if (!launched) {
             busy = false;
             status = "blocked";
+        }
+    }
+
+    function nextRequest() {
+        if (wanted && !send.running) flush();
+        if (scanPending && !busy) {
+            scanPending = false;
+            refresh(false);
         }
     }
 }

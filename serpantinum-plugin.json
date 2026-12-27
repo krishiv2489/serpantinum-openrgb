@@ -17,7 +17,7 @@
       { "id": "rgb", "name": "@name", "icon": "󰌶", "face": "BarRGB.qml" }
     ],
     "popups": [
-      { "id": "lights", "file": "Lights.qml", "width": 372, "height": 446 }
+      { "id": "lights", "file": "Lights.qml", "width": 340, "height": 368 }
     ],
     "settings": [
       { "key": "tint", "type": "switch", "label": "@tint", "default": true }

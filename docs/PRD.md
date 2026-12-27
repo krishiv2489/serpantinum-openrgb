@@ -4,11 +4,11 @@ A single bar icon opens lighting controls without leaving the active workspace. 
 
 | User goal | Acceptance condition |
 | --- | --- |
-| Keep the bar quiet | One palette glyph on either axis, optional status conveyed by colour and tooltip. Preview cannot send commands. |
-| Choose scope | Show the local device inventory. Require explicit selection of a device or all compatible devices. Never broaden a missing selection. |
-| Set a colour | Pick a shell swatch or enter six hex digits, preview intensity, then Apply once. Black functions as lights out where supported. |
+| Keep the bar quiet | One compact icon on either axis, optional status conveyed by colour and tooltip. Preview cannot send commands. |
+| Choose scope | Show the local device inventory. Default to all compatible devices on first use and show the active scope. Never broaden a missing selection. |
+| Set a colour | Tap a swatch, enter a six-digit colour or release the slider for a live update. Black functions as lights out where supported. |
 | Follow a theme | Choose a palette role and start sync. Persist role, target and intensity together. Changes work with the popup closed. Stop without another write. |
-| Use themed effects | Load an existing global OpenRGB profile explicitly. Show its scope. Pause sync before manual writes. |
+| Use themed effects | Load an existing global OpenRGB profile explicitly. Show its scope. Stop sync for profiles, custom colours and lights off. |
 | Recover | Explain missing permission, runtime, server, device and unsupported modes. Refresh without restarting the shell. |
 | Respect privacy | Local SDK only. No telemetry, privileged hardware access or automatic service setup. |
 
