@@ -8,13 +8,13 @@
   "authors": ["Krishiv"],
   "license": "MIT",
   "tags": ["lighting", "rgb", "mouse", "theme"],
-  "icon": "󰏘",
+  "icon": "󰌶",
   "i18n": "i18n",
   "permissions": ["exec"],
   "main": "Main.qml",
   "contributes": {
     "barModules": [
-      { "id": "rgb", "name": "@name", "icon": "󰏘", "face": "BarRGB.qml" }
+      { "id": "rgb", "name": "@name", "icon": "󰌶", "face": "BarRGB.qml" }
     ],
     "popups": [
       { "id": "lights", "file": "Lights.qml", "width": 372, "height": 446 }
