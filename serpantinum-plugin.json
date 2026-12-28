@@ -21,7 +21,7 @@
     ],
     "settings": [
       { "key": "autoStart", "type": "switch", "label": "@autoStart", "default": false },
-      { "key": "restoreLast", "type": "switch", "label": "@restoreLast", "default": false },
+      { "key": "restoreLast", "type": "switch", "label": "@restoreLast", "default": true },
       { "key": "tint", "type": "switch", "label": "@tint", "default": true }
     ]
   }

@@ -63,10 +63,13 @@ Use a running Serpantinum shell with the plugin CLI. Keep the extracted folder i
 
 <img src="docs/connection.png" width="300" alt="Qt preview of the connection screen with automatic startup switched off">
 
-Open **Settings → Plugins → OpenRGB** to change either option. Both start disabled.
+Open **Settings → Plugins → OpenRGB**. Lighting restore defaults to on. Automatic server startup requires your permission.
 
 - **Start OpenRGB automatically** checks the SDK when the plugin loads, even with the popup closed. A working server is reused. If no server answers and no OpenRGB process is detected, the plugin starts a background server on `127.0.0.1:6742`. Turning the switch off, revoking Run programs or unloading the plugin stops its own server. Other clients using that managed server will disconnect.
-- **Restore last device lighting at startup** remembers the next successful single-device selection. Choose a colour or effect after enabling it. Restore requires the same device and compatible region. Group writes, global profiles and Lights off are excluded. Follow shell theme has its own saved settings and takes precedence.
+- **Restore lighting at login and wake** remembers the last successful manual selection, including its device or group, region, mode, brightness, speed and gradient stops. Lights off stays off. A global profile is recalled by its unique name. **All compatible devices** applies to the compatible devices present at restore time. This saves one selection. For a complete multi-device layout, save an OpenRGB profile and load it from the plugin.
+- **Follow shell theme** takes priority and uses the current shell colours and lighting rules. It has its own saved setting. Turn off both follow and restore to disable automatic lighting writes.
+
+After updating, check the restore switch and apply your preferred lighting once. An existing synced theme is already saved. Close the popup and suspend or restart. The plugin waits for your desktop, the SDK and the selected hardware. A missing device or group member never falls back to all devices. The plugin cannot control firmware lighting before login or while the computer is powered down. On Linux it listens for login1 wake events with `gdbus`. If the monitor cannot run, a desktop timer can detect longer sleeps.
 
 Automatic startup requires a native `openrgb` command on the shell's PATH with `--server-host` and `--server-port` support. If you use Flatpak, an older build or an already-open GUI, start the SDK Server in OpenRGB on loopback or use OpenRGB's own login settings. Choose one startup method.
 

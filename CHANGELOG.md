@@ -2,6 +2,8 @@
 
 ## 0.7.0 · Development build
 
+- Restore the last successful selection, Lights off or a global profile at login and after wake by default. Resume theme sync with current colours and limits. Keep server startup opt-in.
+
 - Add optional battery, night, idle and lock rules for the current theme sync target.
 - Display the effective brightness while preserving the requested intensity and preset values.
 - Shorten software mode labels in the bar popup so Spectrum fits beside the zone and map controls.

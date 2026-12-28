@@ -173,6 +173,11 @@ Item {
     function manageServer(on){setSetting("autoStart",on)}
     function enableRestore(){setSetting("restoreLast",true)}
     function hasLast(){return !!settings.lastLighting}
+    function wake(){worker.sleepSignal("/org/freedesktop/login1: org.freedesktop.login1.Manager.PrepareForSleep (false,)")}
+    function suspendNow(){worker.sleepSignal("/org/freedesktop/login1: org.freedesktop.login1.Manager.PrepareForSleep (true,)")}
+    function disableRestore(){setSetting("restoreLast",false)}
+    function manual(){worker.useCustom("#112233")}
+    function spectrum(){worker.selectMode("spectrum",ctx.blue)}
     function resume(){worker.resumePending=true;worker.refresh(false)}
     function scan(){worker.retryConnection()}
     function t(k,v){return v}
@@ -185,7 +190,7 @@ Item {
         if (a[0]==="loginctl") {Qt.callLater(()=>cb(0,lockState,""));return true}
         count++
         last=a.slice(3).join("/")
-        const result = a[3]==="scan" ? {status:scanStatus,localBinary:hasBinary,devices:scanStatus==="ready"?inventory:[],profiles:["Dark"]} : {status:"sent"}
+        const result = a[3]==="scan" ? {status:scanStatus,localBinary:hasBinary,devices:scanStatus==="ready"?inventory:[],profiles:["Dark"]} : {status:a[3]==="profile"?"profileSent":"sent"}
         const complete = ()=>cb(0, JSON.stringify(result),"")
         if (hold) deferred=complete
         else Qt.callLater(complete)
@@ -338,7 +343,8 @@ assert r.property("syncing") and r.property("last") == "paint/one/0000ff"
 r.burst(10)
 r.profile()
 QTest.qWait(250)
-assert not r.property("syncing") and r.property("last") == "profile/Dark"
+assert not r.property("syncing") and r.property("last") == "scan"
+assert r.hasLast()
 click("customPicker")
 find(r, "rgb-red").moved.emit(255)
 QTest.qWait(220)
@@ -548,7 +554,7 @@ QTest.qWait(280)
 assert r.property("last") == storedPaint and storedPaint.startswith("paint/one/")
 r.turnOff()
 QTest.qWait(230)
-assert not r.hasLast()
+assert r.hasLast()
 
 
 def adaptive_setup(kind, count):
@@ -641,3 +647,80 @@ session.manageServer(False)
 QTest.qWait(80)
 assert not session.property("owned")
 print("PASS opt-in startup with popup closed")
+
+# Boot with a saved LED colour. The SDK starts late, with the popup closed.
+saved = 'lastLighting:{target:"one",zone:"logo",mode:"",role:"",custom:"#ABCDEF",level:100,speed:42}'
+source = startup.replace("autoStart:true", saved)
+(p / "Recovery.qml").write_text(source)
+recovery = QQuickView()
+recovery.engine().addImportPath(str(p))
+recovery.setSource(QUrl.fromLocalFile(str(p / "Recovery.qml")))
+assert not recovery.errors()
+desk = recovery.rootObject()
+QTest.qWait(300)
+assert desk.property("last") == "scan" and desk.property("stateText") == "offline"
+desk.setProperty("scanStatus", "ready")
+desk.setup()
+QTest.qWait(350)
+assert desk.property("last") == "paint/one/abcdef//logo/", desk.property("last")
+desk.turnOff()
+QTest.qWait(280)
+before = desk.property("count")
+desk.suspendNow()
+QTest.qWait(1350)
+assert desk.property("count") == before
+desk.wake()
+desk.wake()
+QTest.qWait(1650)
+assert desk.property("count") == before + 2
+assert desk.property("last") == "paint/one/000000//logo/", desk.property("last")
+desk.wake()
+desk.manual()
+QTest.qWait(1650)
+assert desk.property("count") == before + 3 and desk.property("last") == "paint/one/112233//logo/"
+desk.profile()
+QTest.qWait(180)
+before = desk.property("count")
+desk.wake()
+QTest.qWait(1550)
+assert desk.property("count") == before + 3 and desk.property("last") == "scan"
+desk.spectrum()
+QTest.qWait(300)
+assert json.loads(desk.property("fx"))["kind"] == "spectrum"
+desk.startSync()
+QTest.qWait(720)
+desk.setProperty("scanStatus", "offline")
+desk.wake()
+QTest.qWait(1520)
+assert not desk.property("fx") and desk.property("syncing")
+desk.setProperty("scanStatus", "ready")
+QTest.qWait(4800)
+assert json.loads(desk.property("fx"))["kind"] == "spectrum"
+desk.turnOff()
+QTest.qWait(300)
+desk.disableRestore()
+before = desk.property("count")
+desk.wake()
+QTest.qWait(1550)
+assert desk.property("count") == before and not desk.hasLast()
+print("PASS login, scoped off, wake coalescing, manual override, profile, sync retry and opt-out")
+
+# Saved follow wins even when an older manual selection is still present.
+follow = 'follow:{target:"one",mode:"spectrum",zone:"",role:"blue",level:80},speed:12'
+source = source.replace(saved, saved + "," + follow)
+(p / "Synced.qml").write_text(source)
+synced = QQuickView()
+synced.engine().addImportPath(str(p))
+synced.setSource(QUrl.fromLocalFile(str(p / "Synced.qml")))
+assert not synced.errors()
+theme = synced.rootObject()
+QTest.qWait(250)
+assert theme.property("syncing") and theme.property("stateText") == "offline"
+theme.setProperty("scanStatus", "ready")
+theme.setup()
+QTest.qWait(850)
+animation = json.loads(theme.property("fx"))
+assert animation["kind"] == "spectrum" and animation["speed"] == 12
+assert animation["target"] == "one" and animation["colours"].startswith("0000cc")
+assert theme.property("last") == "scan"
+print("PASS saved theme Spectrum at login with original speed and brightness")

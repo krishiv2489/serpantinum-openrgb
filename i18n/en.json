@@ -75,7 +75,7 @@
   "allMice": "All mouse controllers",
   "random": "Random colour",
   "autoStart": "Start OpenRGB automatically",
-  "restoreLast": "Restore last device lighting at startup",
+  "restoreLast": "Restore lighting at login and wake",
   "connection": "Connect OpenRGB",
   "noDevices": "No devices detected",
   "startingServer": "Starting OpenRGB…",

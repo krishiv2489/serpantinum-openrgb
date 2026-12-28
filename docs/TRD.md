@@ -34,7 +34,7 @@ Main.qml requests inventory on opt-in startup. Only a refused SDK connection all
 
 server.py holds a nonblocking read-only file lock on the installed launcher across exec. It checks the local port and Linux process names before and after testing the native binary's help output for loopback support. It then replaces itself with foreground OpenRGB using a fixed argument vector. Quickshell therefore owns the same PID throughout. No PID from /proc is ever signalled. A competing external launch between the last check and bind is still possible. Separate plugin installations do not share the file lock.
 
-Lighting restore reuses preset validation and the existing write queue. It requires the same single target, an available region and a supported mode. New user actions cancel a pending restore. Existing theme follow settings take priority.
+Lighting restore uses one saved selection or profile name. Follow settings take priority. With exec permission and a saved intent, a gdbus monitor watches login1 PrepareForSleep(false). If the process is unavailable a four-second timer looks for gaps over six seconds. A 1.2 second delay coalesces wake events before clearing the stream and sync cache and requesting inventory. Manual changes cancel the delay. The existing retry path waits for missing hardware or an offline server. Reuse preset validation for saved scopes and require unique profile names. All compatible devices retains its live membership semantics.
 
 ## Device maps and group routing in 0.5
 
