@@ -46,6 +46,8 @@ for name in [
     "ConnectionSetup.qml",
     "DeviceGroups.qml",
     "DeviceMap.qml",
+    "GradientBand.qml",
+    "GradientEditor.qml",
 ]:
     shutil.copy(name, p)
 items = {
@@ -289,7 +291,7 @@ zones = find(r, "zonePicker")
 modes.selected.emit(1, "Theme palette")
 QTest.qWait(230)
 assert r.property("last").startswith("paint/one/800080///800080"), r.property("last")
-modes.selected.emit(7, "Cycle")
+modes.selected.emit(modes.property("options").toVariant().index("Cycle"), "Cycle")
 QTest.qWait(230)
 assert r.property("last").endswith("/cycle//")
 assert not find(r, "followSwitch").isEnabled()
@@ -318,6 +320,62 @@ modes.selected.emit(2, "Theme gradient")
 QTest.qWait(220)
 assert r.property("last").startswith("paint/one/0000ff/gradient//0000ff")
 assert len(r.property("last").split("/")[-1]) == 12
+before = r.property("count")
+click("editGradient")
+click("insertStop")
+find(r, "stopHex").textEdited.emit("invalid")
+assert not find(r, "applyGradient").isEnabled()
+click("cancelGradient")
+QTest.qWait(190)
+assert r.property("count") == before
+click("editGradient")
+click("insertStop")
+find(r, "stopHex").textEdited.emit("#112233")
+click("stop2")
+find(r, "stopHex").textEdited.emit("#FFCC00")
+click("reverseGradient")
+click("applyGradient")
+QTest.qWait(230)
+assert r.property("last").endswith("/gradient//ffcc001122330000ff"), r.property("last")
+find(r, "modePicker").selected.emit(6, "Colour fade")
+QTest.qWait(250)
+import json
+
+assert json.loads(r.property("fx"))["colours"] == "ffcc001122330000ff"
+r.startSync()
+r.changeAccent()
+QTest.qWait(690)
+assert json.loads(r.property("fx"))["colours"] == "ffcc0011223300bbcc"
+click("editGradient")
+click("stop2")
+find(r, "stopHex").textEdited.emit("abcdef")
+click("applyGradient")
+QTest.qWait(230)
+assert not r.property("syncing")
+assert not find(r, "followSwitch").isEnabled()
+assert json.loads(r.property("fx"))["colours"] == "ffcc00112233abcdef"
+click("openPresets")
+find(r, "presetName").setProperty("text", "Dusk")
+click("savePreset")
+click("back")
+r.turnOff()
+QTest.qWait(220)
+click("openPresets")
+click("usePreset0")
+QTest.qWait(240)
+assert json.loads(r.property("fx"))["colours"] == "ffcc00112233abcdef"
+click("openPresets")
+click("deletePreset0")
+click("deletePreset0")
+click("back")
+for i, effect in enumerate(("comet", "ripple", "sparkle"), 7):
+    find(r, "modePicker").selected.emit(i, effect)
+    QTest.qWait(240)
+    assert json.loads(r.property("fx"))["kind"] == effect
+click("swatch-blue")
+r.setProperty("blue", "#0000ff")
+modes = find(r, "modePicker")
+print("PASS custom stops, cancel, fixed colours, sync, presets and spatial effects")
 modes.selected.emit(4, "Theme wave")
 QTest.qWait(250)
 import json

@@ -174,20 +174,27 @@ def paint(device, color):
 
 
 def gradient_colors(start, end, count):
-    """Interpolate in RGB, including both endpoints when space allows."""
+    return ramp_colors([start, end], count)
+
+
+def ramp_colors(stops, count):
+    """Sample evenly spaced stops, preserving the exact endpoints."""
     from openrgb.utils import RGBColor
-    a = (start.red, start.green, start.blue)
-    b = (end.red, end.green, end.blue)
+    colors = []
     span = max(1, count - 1)
-    return [RGBColor(*(round(x + (y - x) * i / span) for x, y in zip(a, b)))
-            for i in range(count)]
+    for i in range(count):
+        segment, weight = divmod(i * (len(stops) - 1), span)
+        a, b = stops[segment], stops[min(segment + 1, len(stops) - 1)]
+        colors.append(RGBColor(*(round(x + (y - x) * weight / span)
+                                 for x, y in zip((a.red, a.green, a.blue), (b.red, b.green, b.blue)))))
+    return colors
 
 
 def scoped(device, color, mode_id, zone_id, palette):
     """Apply a native mode or a bounded addressable write to one controller."""
     gradient = mode_id == "gradient"
     if gradient:
-        if len(palette) != 2:
+        if not 2 <= len(palette) <= 5:
             return "invalid"
         mode_id = ""
     options = list(modes(device))
@@ -222,7 +229,7 @@ def scoped(device, color, mode_id, zone_id, palette):
         return "native"
     if palette:
         n = len(region.leds)
-        colors = (gradient_colors(*palette, n) if gradient else
+        colors = (ramp_colors(palette, n) if gradient else
                   [palette[i * len(palette) // n] for i in range(n)])
         region.set_colors(colors)
     else:
@@ -274,7 +281,7 @@ def execute(client, args):
         if not grouped:
             status = scoped(devices[0], color, mode, zone, palette)
             return {"status": status, **snapshot(devices[0])}
-        if zone or mode not in ("", "gradient") or not palette or (mode == "gradient" and len(palette) != 2):
+        if zone or mode not in ("", "gradient") or not palette or (mode == "gradient" and not 2 <= len(palette) <= 5):
             return {"status": "invalid"}
         if any(len(d.leds) < 2 or not any(m["perLed"] for m in modes(d)) for d in devices):
             return {"status": "unsupported"}

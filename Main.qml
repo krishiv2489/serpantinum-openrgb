@@ -138,8 +138,14 @@ PluginMain {
     readonly property bool threeLights: !!device && !!device.mouse && device.ledCount === 3 && ledEntries.length === 3
     readonly property var pixels: streamConfig && livePixels.length ? livePixels :
         (device && device.pixels ? device.pixels : [])
-    readonly property bool dynamicMode: ["breathe", "wave", "spectrum"].includes(modeId)
-    readonly property bool usePalette: ["palette", "gradient", "wave", "spectrum"].includes(modeId)
+    readonly property var spatialEffects: ["wave", "comet", "ripple", "sparkle"]
+    readonly property var animations: ["breathe", "spectrum", "fade"].concat(spatialEffects)
+    readonly property bool dynamicMode: animations.includes(modeId)
+    readonly property bool rampMode: modeId === "gradient" || modeId === "fade"
+    property var stops: []
+    readonly property var ramp: stops.length ? stops : defaultStops()
+    readonly property bool canFollow: !automatic && (!rampMode || ramp.some(s => roles.includes(s)))
+    readonly property bool usePalette: ["palette", "gradient", "wave", "spectrum", "fade"].includes(modeId)
     readonly property bool direct: validTarget && selectedDevices.length > 0 &&
         selectedDevices.every(d => (d.modes || []).some(m => m.perLed && m.name.toLowerCase() === "direct"))
     readonly property var effects: {
@@ -148,7 +154,8 @@ PluginMain {
         if (direct) {
             choices.push("breathe");
             if (hasPalette) choices.push("wave");
-            choices.push("spectrum");
+            choices.push("spectrum", "fade");
+            if (hasPalette) choices.push("comet", "ripple", "sparkle");
         }
         return choices.map(id => ({id: id, software: true, colour: true, perLed: true}));
     }
@@ -202,10 +209,35 @@ PluginMain {
         if (streamConfig && !follow) rememberLighting();
     }
 
+    function defaultStops() {
+        const start = Math.max(0, roles.indexOf(role));
+        return [roles[start], roles[(start + 4) % roles.length]];
+    }
+    function validStops(list) {
+        return Array.isArray(list) && list.length >= 2 && list.length <= 5 &&
+            list.every(s => typeof s === "string" && (roles.includes(s) || /^#[0-9a-fA-F]{6}$/.test(s)));
+    }
+    function stopColour(s) {
+        if (roles.includes(s)) return plugin.theme[s];
+        return Qt.rgba(parseInt(s.slice(1,3),16)/255, parseInt(s.slice(3,5),16)/255,
+                       parseInt(s.slice(5,7),16)/255, 1);
+    }
     function gradient() {
-        const selected = roles.indexOf(role);
-        return [0, 4].map(offset =>
-            hex(plugin.theme[roles[(Math.max(0, selected) + offset) % roles.length]], intensity)).join("");
+        return ramp.map(s => hex(stopColour(s), intensity)).join("");
+    }
+    function applyRamp(list) {
+        if (!allowed || !scopeValid || !rampMode || !validStops(list)) return false;
+        stops = list.slice();
+        role = stops.find(s => roles.includes(s)) || "mauve";
+        if (!canFollow) stop();
+        commit(stopColour(stops[0]));
+        return true;
+    }
+    function pickRole(name) {
+        if (automatic) modeId = "";
+        if (rampMode && stops.length) stops = [name].concat(stops.slice(1));
+        role = name;
+        commit(plugin.theme[name]);
     }
 
     function chooseGroupMouse(id) {
@@ -224,7 +256,7 @@ PluginMain {
 
     function selection(label) {
         return {name:label, target:target, zone:zoneId, mode:modeId, role:role,
-            custom:custom, level:intensity, speed:speed, follow:!!follow};
+            custom:custom, level:intensity, speed:speed, follow:!!follow, stops:rampMode ? stops : []};
     }
 
     function savePreset(name) {
@@ -254,9 +286,10 @@ PluginMain {
         const nativeMode = modes.find(m => m.id === p.mode && (!area || m.perLed));
         const spatial = groupSpatial || (count > 1 && modes.some(m => m.perLed));
         if (p.mode && !nativeMode && !(
-            (direct && ["breathe","spectrum"].includes(p.mode)) ||
+            (direct && ["breathe","spectrum","fade"].includes(p.mode)) ||
             (spatial && ["gradient","palette"].includes(p.mode)) ||
-            (direct && spatial && p.mode === "wave"))) return false;
+            (direct && spatial && spatialEffects.includes(p.mode)))) return false;
+        if (p.stops && p.stops.length && !validStops(p.stops)) return false;
         if ((!roles.includes(p.role) && !(p.role === "" && /^#[0-9a-fA-F]{6}$/.test(p.custom))) ||
             !Number.isInteger(p.level) || p.level < 0 || p.level > 100 ||
             !Number.isInteger(p.speed) || p.speed < 1 || p.speed > 100) return false;
@@ -264,11 +297,12 @@ PluginMain {
         stop();
         zoneId = p.zone;
         modeId = p.mode;
+        stops = validStops(p.stops) ? p.stops.slice() : [];
         role = p.role;
         custom = p.custom;
         intensity = p.level;
         setSpeed(p.speed);
-        if (p.follow && role && !automatic) setFollow(true);
+        if (p.follow && role && canFollow) setFollow(true);
         else if (role) commit(plugin.theme[role]);
         else useCustom(custom);
         return true;
@@ -295,7 +329,7 @@ PluginMain {
     readonly property bool scopeValid: validTarget && (!zoneId || !!zone) && (!modeId || !!mode)
     readonly property bool automatic: !!mode && !mode.colour
     readonly property string paletteHex: follow && usePalette && plugin
-        ? palette(follow.role, follow.level) : ""
+        ? (rampMode ? gradient() : palette(follow.role, follow.level)) : ""
     onPaletteHexChanged: if (follow && initialized) {
         wanted = null;
         lastSent = "";
@@ -312,7 +346,8 @@ PluginMain {
         const args = ["paint", target, value];
         if (target === "all" && groupMouse) return args.concat([groupMouse]);
         if (dynamicMode) {
-            const colours = modeId === "breathe" ? value : palette(role, intensity);
+            const colours = modeId === "fade" ? gradient() :
+                usePalette ? palette(role, intensity) : value;
             return ["effect", target, JSON.stringify({target:target, zone:zoneId,
                 colours:colours, kind:modeId, speed:speed, preview:panelOpen && !grouped})];
         }
@@ -326,7 +361,8 @@ PluginMain {
     function selectMode(id, colour) {
         if (!validTarget || (id && !options.some(m => m.id === id))) return;
         clearIntent();
-        if (!["breathe","wave","spectrum"].includes(id)) haltStream();
+        if (!animations.includes(id)) haltStream();
+        if (!rampMode || !["gradient","fade"].includes(id)) stops = [];
         modeId = id;
         if (usePalette && !role) {
             role = "mauve";
@@ -388,7 +424,8 @@ PluginMain {
             intensity = saved.level;
             modeId = saved.mode || "";
             zoneId = saved.zone || "";
-            follow = saved;
+            if (rampMode && validStops(saved.stops)) stops = saved.stops.slice();
+            if (canFollow) follow = saved;
         }
         resumePending = restoreLast && !follow && target !== "all" && !grouped && !!plugin.setting("lastLighting", null);
         initialized = true;
@@ -507,10 +544,10 @@ PluginMain {
         if (!on) { stop(); return; }
         if (!allowed || !scopeValid) return;
         clearIntent();
-        if (automatic) return;
+        if (!canFollow) return;
         if (!role) role = "mauve";
         if (restoreLast) plugin.setSetting("lastLighting", null);
-        follow = {target: target, role: role, level: intensity, mode: modeId, zone: zoneId};
+        follow = {target: target, role: role, level: intensity, mode: modeId, zone: zoneId, stops:rampMode ? stops : []};
         plugin.setSetting("follow", follow);
         syncProblem = lastSent = "";
         debounce.restart();
@@ -584,10 +621,12 @@ PluginMain {
                 if (localBinary) server.offline();
             }
             if (scan && status === "ready") server.connected();
-            if (args[0] === "paint" && ["sent","native"].includes(status) && args[2] !== "000000")
-                rememberLighting();
-            if (args[0] === "paint" && args[2] === "000000" && restoreLast)
-                plugin.setSetting("lastLighting", null);
+            if (args[0] === "paint" && restoreLast && ["sent","native"].includes(status)) {
+                // The first stop can be black while the rest of a gradient is lit.
+                const sentColours = args[5] || args[2];
+                if (/^0+$/.test(sentColours)) plugin.setSetting("lastLighting", null);
+                else rememberLighting();
+            }
             detail = status === "partial" ? " (" + result.sent + "/" + result.total + ")" : "";
             if (args[0] === "scan") {
                 const found = Array.isArray(result.devices) ? result.devices : [];

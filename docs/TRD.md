@@ -43,3 +43,9 @@ The bridge maps SDK device categories to presentation hints. A fan name on a cas
 A named target encodes the sorted controller identity hashes. Names remain in shell settings. The parser accepts 2–16 distinct hashes and checks each against fresh inventory. Identical hardware paths within a type block a named group. Scoped zone and vendor-mode arguments are invalid for groups. Gradient and palette support are checked across all members before the first write. Static colour operations retain partial-result reporting.
 
 One effect worker resolves all members and checks Direct capabilities before changing modes. It computes a shared phase and writes each device in sequence, suppressing unchanged frames independently. Network or hardware failures cannot roll back earlier writes. The topology notification path drops the entire cached set and resolves from scratch.
+
+## Colour stops and animation in 0.6
+
+GradientEditor.qml edits an independent list. Applying validates each role or hex value before replacing controller state. Presets and saved follow settings store the original tokens. The controller resolves named colours and scales RGB channels when constructing a command. Empty stop lists retain the earlier two-role default.
+
+Static gradients interpolate in RGB between evenly spaced stops, including both endpoints. Colour fade uses the same ordered colours with cosine easing on the forward and return paths. Comet uses a short leading edge and an exponential tail. Ripple uses distance from the centre in LED order. Sparkle uses deterministic offsets so identical group layouts align. Uniform fades, waves and spectra sleep after one frame. The worker wakes on input or a topology change.

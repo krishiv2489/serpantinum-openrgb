@@ -18,7 +18,7 @@ Popup {
     property string section: ""
     Connections {
         target: root.ctl
-        function onTargetChanged() { if (root.section === "layout") root.section = ""; }
+        function onTargetChanged() { if (root.section === "layout" || root.section === "gradient") root.section = ""; }
     }
     onCanScanChanged: {
         if (ctl) ctl.panelOpen = canScan;
@@ -54,12 +54,21 @@ Popup {
             anchors.margins: root.plugin ? root.plugin.s(16) : 0
             active: !!root.ctl
             sourceComponent: root.ctl && root.ctl.setupState ? connectionPage :
+                root.section === "gradient" && root.ctl && root.ctl.rampMode ? gradientPage :
                 root.section === "groups" ? groupPage :
                 root.section === "layout" && root.ctl && root.ctl.device ? layoutPage :
                 root.managing ? presetsPage : panel
         }
     }
 
+    Component {
+        id: gradientPage
+        GradientEditor {
+            ctl: root.ctl
+            plugin: root.plugin
+            onBack: root.section = ""
+        }
+    }
     Component {
         id: groupPage
         DeviceGroups {
@@ -175,6 +184,7 @@ Popup {
                     PluginText {
                         Layout.fillWidth: true
                         text: body.problem ? root.tr(body.m.allowed ? body.m.status : "blocked") + (body.m.status === "partial" ? body.m.detail : "")
+                            : body.m.rampMode ? root.tr(body.m.modeId) + " · " + body.m.ramp.length + " " + root.tr("colourStops")
                             : body.activeMode ? body.activeMode + (body.m.follow ? " · " + root.tr("following") :
                                 body.m.automatic ? " · " + root.tr("automatic") : " · " + root.tr(body.m.role || "custom"))
                             : body.m.automatic ? root.tr("automatic")
@@ -286,7 +296,7 @@ Popup {
                     visible: !body.mixing
                     anchors.fill: parent
                     anchors.margins: root.plugin.s(14)
-                    spacing: root.plugin.s(10)
+                    spacing: root.plugin.s(body.m.modeId === "fade" ? 5 : 10)
 
                     // Theme swatches: one tap applies, no Apply button
                     RowLayout {
@@ -297,17 +307,15 @@ Popup {
                                 id: swatch
                                 objectName: "swatch-" + modelData
                                 required property string modelData
-                                readonly property bool picked: body.m.role === modelData
+                                readonly property bool picked: (body.m.rampMode ? body.m.ramp[0] : body.m.role) === modelData
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: root.plugin.s(28)
                                 activeFocusOnTab: true
                                 Accessible.role: Accessible.Button
                                 Accessible.name: root.tr(modelData)
                                 function pick() {
-                                    if (body.m.automatic) body.m.modeId = "";
-                                    body.m.role = modelData;
+                                    body.m.pickRole(modelData);
                                     body.showHex();
-                                    body.m.commit(body.chosen);
                                 }
                                 Keys.onSpacePressed: pick()
                                 Accessible.onPressAction: pick()
@@ -412,7 +420,21 @@ Popup {
                         PluginText { text: Math.round(speed.value) + "%" }
                     }
                     RowLayout {
-                        visible: !body.m.dynamicMode
+                        visible: body.m.rampMode
+                        GradientBand {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: root.plugin.s(16)
+                            ctl: body.m
+                            stops: body.m.ramp
+                        }
+                        PluginButton {
+                            objectName: "editGradient"
+                            text: root.tr("editColours")
+                            onClicked: root.section = "gradient"
+                        }
+                    }
+                    RowLayout {
+                        visible: !body.m.dynamicMode && !body.m.rampMode
                         PluginInput {
                         id: field
                         objectName: "hexField"
@@ -514,7 +536,7 @@ Popup {
                 PluginText { Layout.fillWidth: true; text: root.tr("follow_theme", "Follow shell theme") }
                 PluginSwitch {
                     objectName: "followSwitch"
-                    enabled: (body.ready && !body.m.automatic) || !!body.m.follow
+                    enabled: (body.ready && body.m.canFollow) || !!body.m.follow
                     Binding on checked { value: !!body.m.follow }
                     onToggled: function(on) { body.m.setFollow(on); }
                 }

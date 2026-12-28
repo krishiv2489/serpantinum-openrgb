@@ -98,6 +98,13 @@ class GroupTests(TestCase):
     def paint(self, *extra):
         return bridge.execute(self.client, ["paint", self.key, "11bb22", *extra])
 
+    def test_group_multistop_gradient(self):
+        self.assertEqual(self.paint("gradient", "", "ff000000ff000000ff")["sent"], 2)
+        self.assertEqual(self.a.set_colors.call_args.args[0][1], u.RGBColor(0, 255, 0))
+        self.assertEqual(len(self.b.set_colors.call_args.args[0]), 8)
+        self.assertEqual(self.paint("gradient", "", "ff0000" * 6)["status"], "invalid")
+        self.c.set_colors.assert_not_called()
+
     def test_group_reorder_and_gradient(self):
         self.assertEqual(self.paint(), dict(status="sent", sent=2, total=2))
         self.assertEqual(self.paint("gradient", "", "ff00000000ff")["sent"], 2)

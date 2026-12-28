@@ -1,6 +1,13 @@
 # Changelog
 
-## 0.5.0 · Development build
+## 0.6.0 · Development build
+
+- Add Comet, Ripple, Sparkle and Colour fade to compatible Direct targets and groups.
+- Edit two to five gradient stops with fixed hex values or named shell colours. Preview, reverse, apply and save a mix.
+- Keep old two-colour gradients and single-LED Wave requests compatible.
+- Stop the animation timer while output is constant. Preserve gradients with a black first stop during restore.
+
+## 0.5.0
 
 - Add adaptive device maps, validated keyboard matrices, paged LED selection and direct colour editing.
 - Save named groups and synchronize theme roles, static gradients and Direct-mode effects.
