@@ -48,7 +48,15 @@ Popup {
             anchors.fill: parent
             anchors.margins: root.plugin ? root.plugin.s(16) : 0
             active: !!root.ctl
-            sourceComponent: root.managing ? presetsPage : panel
+            sourceComponent: root.ctl && root.ctl.setupState ? connectionPage : root.managing ? presetsPage : panel
+        }
+    }
+
+    Component {
+        id: connectionPage
+        ConnectionSetup {
+            ctl: root.ctl
+            plugin: root.plugin
         }
     }
 

@@ -33,3 +33,13 @@ Development checks completed: 22 Python tests, Qt 6.12.1 QML syntax parsing and 
 14. Save a preset, reload the shell, restore it on its original target and verify deletion requires confirmation. Try another target and a missing zone.
 
 The Qt harness uses substitute shell controls and a process double. The separate Python session tests exercise a real SDK client against a loopback protocol fixture. Neither verifies the live shell process API or physical LEDs.
+
+## Startup checks
+
+The automated suite tests a real process replacement using a stand-in CLI, exclusive launch, a live loopback listener, missing flags and a simulated competing bind. The Qt harness covers login with the panel closed and permission changes.
+
+1. Use a fresh configuration. Without permission or consent, verify no automatic OpenRGB launch. Enable Run programs and opt in from the connection screen.
+2. Restart the shell with the popup closed. Verify a single foreground OpenRGB process and loopback binding with `ss -ltnp 'sport = :6742'`. Disable automatic launch and verify that process exits.
+3. Start an external SDK server and record its PID. Enable and disable the plugin. Confirm the same external server remains. Repeat with the GUI open and SDK disabled. Expect instructions and no second instance.
+4. Stop a managed test instance unexpectedly. Check recovery, repeated failure cutoff and Try again. Revoke permission while starting and during animation.
+5. Enable restore, select a single LED and paint it. Restart with the same device, then with it unplugged. Verify no group fallback. Check that Lights off and a global profile clear the saved selection.

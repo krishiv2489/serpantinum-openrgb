@@ -29,6 +29,62 @@ PluginMain {
     readonly property bool validTarget: target === "all" ? devices.length > 0 :
         devices.filter(d => d.id === target).length === 1
 
+    readonly property bool autoStart: !!plugin && plugin.setting("autoStart", false) === true
+    readonly property bool restoreLast: !!plugin && plugin.setting("restoreLast", false) === true
+    readonly property bool manage: initialized && allowed && autoStart
+    property bool localBinary: true
+    readonly property bool ownedServer: server.running
+    readonly property string setupState: !allowed ? "blocked" :
+        server.starting ? "startingServer" : server.issue ||
+        (status === "offline" && !localBinary ? "noBinary" :
+        ["offline", "dependency", "python", "helperMissing", "empty"].includes(status) ? status :
+            (!devices.length && ["failed", "badResponse"].includes(status) ? "serverError" : ""))
+    property bool resumePending: false
+
+    ManagedServer {
+        id: server
+        permitted: root.manage
+        script: root.plugin ? root.plugin.path + "/server.py" : ""
+        onScan: if (root.manage && (!root.busy || !starting)) root.refresh(!!root.follow)
+    }
+
+    function retryConnection() {
+        server.reset();
+        refresh(true);
+    }
+    function setAutoStart(enabled) {
+        if (allowed) plugin.setSetting("autoStart", enabled);
+    }
+    onManageChanged: if (manage) startup.restart()
+    onRestoreLastChanged: {
+        if (!initialized) return;
+        if (!restoreLast) {
+            resumePending = false;
+            plugin.setSetting("lastLighting", null);
+        }
+    }
+    Timer {
+        id: startup
+        interval: 100
+        onTriggered: {
+            if (root.allowed && (root.manage || root.resumePending) && !root.busy)
+                root.refresh(!!root.follow);
+        }
+    }
+
+    function rememberLighting() {
+        if (!restoreLast) return;
+        const saved = target !== "all" && !follow && scopeValid ? selection("") : null;
+        plugin.setSetting("lastLighting", saved);
+    }
+    function resumeLighting() {
+        if (!resumePending || !allowed || !restoreLast || follow || !scopeValid) return;
+        resumePending = false;
+        const saved = plugin.setting("lastLighting", null);
+        if (saved && saved.target === target && target !== "all" && !saved.follow)
+            applySelection(saved);
+    }
+
     property int speed: 50
     property bool panelOpen: false
     property var presets: []
@@ -63,6 +119,8 @@ PluginMain {
             if (["dependency", "invalid", "unsupported", "stale", "ambiguous"].includes(value))
                 root.haltStream();
             root.status = value;
+            if (value === "streaming") root.rememberLighting();
+            if (value === "reconnecting" && root.manage && !root.busy) root.refresh(false);
         }
         onPreview: function(colours) {
             if (!root.streamConfig || !root.panelOpen) return;
@@ -91,13 +149,14 @@ PluginMain {
 
     onPanelOpenChanged: {
         tuneStream();
-        if (!panelOpen) { livePixels = []; if (!follow) reconnect.stop(); }
+        if (!panelOpen) { livePixels = []; if (!follow && !resumePending) reconnect.stop(); }
     }
 
     function setSpeed(value) {
         speed = Math.max(1, Math.min(100, Math.round(value)));
         plugin.setSetting("speed", speed);
         tuneStream();
+        if (streamConfig && !follow) rememberLighting();
     }
 
     function gradient() {
@@ -120,13 +179,17 @@ PluginMain {
         useCustom("#" + ("000000" + Math.floor(Math.random() * 16777216).toString(16)).slice(-6));
     }
 
+    function selection(label) {
+        return {name:label, target:target, zone:zoneId, mode:modeId, role:role,
+            custom:custom, level:intensity, speed:speed, follow:!!follow};
+    }
+
     function savePreset(name) {
         const label = name.trim().slice(0, 32);
         if (!allowed || !scopeValid || !label || /[<>\r\n]/.test(label)) return false;
         const next = presets.filter(p => p.name !== label);
         if (next.length >= 12) return false;
-        presets = next.concat([{name:label, target:target, zone:zoneId, mode:modeId, role:role,
-            custom:custom, level:intensity, speed:speed, follow:!!follow}]);
+        presets = next.concat([selection(label)]);
         plugin.setSetting("presets", presets);
         return true;
     }
@@ -137,7 +200,10 @@ PluginMain {
     }
 
     function loadPreset(index) {
-        const p = presets[index];
+        return applySelection(presets[index]);
+    }
+
+    function applySelection(p) {
         if (!p || !allowed || !scopeValid || p.target !== target) return false;
         const area = zones.find(z => z.id === p.zone);
         if (p.zone && !area) return false;
@@ -276,7 +342,9 @@ PluginMain {
             zoneId = saved.zone || "";
             follow = saved;
         }
+        resumePending = restoreLast && !follow && target !== "all" && !!plugin.setting("lastLighting", null);
         initialized = true;
+        if (resumePending) startup.restart();
         if (follow) debounce.restart();
     }
 
@@ -300,7 +368,10 @@ PluginMain {
             lastSent = "";
             devices = [];
             profiles = [];
-        } else if (initialized && follow) debounce.restart();
+        } else if (initialized) {
+            if (follow) debounce.restart();
+            if (resumePending) startup.restart();
+        }
     }
 
     Timer {
@@ -316,6 +387,7 @@ PluginMain {
     }
 
     function clearIntent() {
+        resumePending = false;
         ++generation;
         send.stop();
         debounce.stop();
@@ -336,7 +408,9 @@ PluginMain {
         if (args[0] === "paint" && (args[1] !== target || (!follow && !validTarget))) return;
         if (args[0] === "effect") {
             if (args[1] !== target || target === "all" || !dynamicMode) return;
+            const updating = !!streamConfig;
             streamConfig = args[2];
+            if (updating && !follow) rememberLighting();
             tuneStream();
             return;
         }
@@ -371,6 +445,7 @@ PluginMain {
         haltStream();
         modeId = "";
         queue("000000");
+        if (restoreLast) plugin.setSetting("lastLighting", null);
     }
 
     function commit(colour) {
@@ -385,6 +460,7 @@ PluginMain {
         clearIntent();
         if (automatic) return;
         if (!role) role = "mauve";
+        if (restoreLast) plugin.setSetting("lastLighting", null);
         follow = {target: target, role: role, level: intensity, mode: modeId, zone: zoneId};
         plugin.setSetting("follow", follow);
         syncProblem = lastSent = "";
@@ -396,6 +472,7 @@ PluginMain {
         stop();
         haltStream();
         modeId = zoneId = "";
+        if (restoreLast) plugin.setSetting("lastLighting", null);
         wanted = ["profile", name];
         flush();
     }
@@ -448,6 +525,15 @@ PluginMain {
                 return;
             }
             status = result.status;
+            if (status === "offline") {
+                localBinary = result.localBinary !== false;
+                if (localBinary) server.offline();
+            }
+            if (scan && status === "ready") server.connected();
+            if (args[0] === "paint" && ["sent","native"].includes(status) && args[2] !== "000000")
+                rememberLighting();
+            if (args[0] === "paint" && args[2] === "000000" && restoreLast)
+                plugin.setSetting("lastLighting", null);
             detail = status === "partial" ? " (" + result.sent + "/" + result.total + ")" : "";
             if (args[0] === "scan") {
                 const found = Array.isArray(result.devices) ? result.devices : [];
@@ -459,6 +545,7 @@ PluginMain {
                 if (status === "ready" && target && !validTarget)
                     status = devices.some(d => d.id === target) ? "ambiguous" : "missing";
             }
+            if (scan && status === "ready" && resumePending) resumeLighting();
             if (args[0] === "paint" && result.active && args[1] === target) {
                 devices = devices.map(d => d.id === target ?
                     Object.assign({}, d, {active:result.active, pixels:result.pixels}) : d);
@@ -496,7 +583,7 @@ PluginMain {
     }
     function nextRequest() {
         if (["offline","empty","missing","failed"].includes(status) && allowed &&
-                (panelOpen || follow) && !streamConfig) reconnect.restart();
+                (panelOpen || follow || resumePending) && !streamConfig && !server.starting && !server.issue) reconnect.restart();
         else reconnect.stop();
         if (wanted && !send.running) flush();
         if (scanPending && !busy) {

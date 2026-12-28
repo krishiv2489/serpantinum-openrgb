@@ -6,4 +6,5 @@
 4. Run automated checks and render with Qt. Package source with setup and removal instructions.
 5. Add a capability-filtered effect menu, three-LED selector, HSV pad and device presets. Keep static writes separate from animated Direct output.
 6. Exercise reconnection, duplicate suppression, permission loss and stale targets. Inspect 100% and 150% layouts.
-7. On a Serpantinum workstation, complete the manual checks in TESTING.md. Capture a live preview and validate again before any public submission. Review the local helper and permission disclosure with the maintainer.
+7. Gate automatic startup and lighting restore behind separate opt-ins. Verify preflight, process ownership and recovery with the panel closed.
+8. On a Serpantinum workstation, complete the manual checks in TESTING.md. Capture a live preview and validate again before any public submission. Review the local helper and permission disclosure with the maintainer.
