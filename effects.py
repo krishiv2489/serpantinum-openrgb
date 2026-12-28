@@ -15,7 +15,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     sys.path.insert(0, str(Path.home() / ".local/share/krishiv.openrgb/python"))
 
-from bridge import identity, regions, supports
+from bridge import group_ids, identity, regions, resolve_group, supports
 
 FRAME_INTERVAL = 1 / 20
 EFFECTS = ("breathe", "wave", "spectrum")
@@ -29,8 +29,11 @@ def parse_config(raw):
     data = json.loads(raw)
     if not isinstance(data, dict):
         raise ValueError
-    if data.get("kind") not in EFFECTS or not re.fullmatch(
-        "[0-9a-f]{64}", data["target"]
+    group = group_ids(data["target"])
+    if group and data["zone"]:
+        raise ValueError
+    if data.get("kind") not in EFFECTS or not (
+        group or re.fullmatch("[0-9a-f]{64}", data["target"])
     ):
         raise ValueError
     if not re.fullmatch(r"(?:[0-9a-fA-F]{6}){1,16}", data["colours"]):
@@ -99,6 +102,31 @@ def resolve(client, config):
             raise Unavailable("unsupported")
         target = part()
     return target
+
+
+def outputs(client, config):
+    if not config["target"].startswith("group:"):
+        return [Output(resolve(client, config))]
+    devices, error = resolve_group(client, config["target"])
+    if error:
+        raise Unavailable(error)
+    # Validate the entire group before selecting Direct on any controller.
+    from openrgb.utils import ModeColors
+
+    for device in devices:
+        if not any(
+            m.name.casefold() == "direct"
+            and m.color_mode == ModeColors.PER_LED
+            and supports(device, m)
+            for m in device.modes
+        ):
+            raise Unavailable("unsupported")
+        if config["kind"] == "wave" and len(device.leds) < 2:
+            raise Unavailable("unsupported")
+    return [
+        Output(resolve(client, dict(config, target=identity(device))))
+        for device in devices
+    ]
 
 
 class Output:
@@ -190,7 +218,7 @@ def run(stream, connect, emit, preview=None):
             try:
                 if client is None:
                     client = connect()
-                    output = Output(resolve(client, config))
+                    output = outputs(client, config)
                     previous = time.monotonic()
                     # Check for a queued stop or topology event before writing.
                     continue
@@ -198,10 +226,12 @@ def run(stream, connect, emit, preview=None):
                 period = 12 * (1 / 8) ** ((config["speed"] - 1) / 99)
                 phase = (phase + (now - previous) / period) % 1
                 previous = now
-                changed = output.draw(config, phase)
+                changed = False
+                for channel in output:
+                    changed |= channel.draw(config, phase)
                 if changed and preview and config.get("preview") and now >= preview_at:
                     preview_at = now + 0.1
-                    preview(["#%02x%02x%02x" % rgb for rgb in output.last[:3]])
+                    preview(["#%02x%02x%02x" % rgb for rgb in output[0].last[:3]])
                 report("streaming")
                 backoff = 1
                 # Black is a single write. Sleep until input or an SDK event.

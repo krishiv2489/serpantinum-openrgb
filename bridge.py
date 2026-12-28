@@ -25,10 +25,11 @@ def regions(device):
     for i, zone in enumerate(zones):
         if zone.leds:
             yield key("zone", i, zone.name, len(zone.leds)), zone, zone.name or f"Zone {i + 1}"
-    # A mouse may expose three addressable LEDs as one logical zone.
-    if len(zones) <= 1 and 1 < len(device.leds) <= 32:
+    # Keep the original LED tokens for existing saved mouse selections.
+    if 1 < len(device.leds) <= 512:
         for i, led in enumerate(device.leds):
-            yield key("led", i, led.name, len(device.leds)), led, f"{i + 1} · {led.name}"
+            name = getattr(led, "name", "") or ""
+            yield key("led", i, name, len(device.leds)), led, f"{i + 1} · {name[:64]}"
 
 
 def modes(device):
@@ -47,7 +48,7 @@ def snapshot(device):
     return {
         "active": device.modes[active].name if 0 <= active < len(device.modes) else "",
         "pixels": [f"#{c.red:02x}{c.green:02x}{c.blue:02x}"
-                   for c in getattr(device, "colors", [])[:3]] if len(device.leds) == 3 else [],
+                   for c in (getattr(device, "colors", None) or [])[:512]],
     }
 
 
@@ -70,9 +71,65 @@ def group_devices(devices, preferred):
             yield device
 
 
+def layout_kind(device):
+    from openrgb.utils import DeviceType
+    kinds = {0:"board", 1:"ram", 2:"gpu", 3:"fan", 4:"strip", 5:"keyboard",
+             6:"mouse", 7:"mousepad", 8:"headset", 18:"keyboard"}
+    kind = kinds.get(int(device.type), "generic")
+    if device.type in (DeviceType.ACCESSORY, DeviceType.UNKNOWN, DeviceType.CASE):
+        if re.search(r"\bfans?\b", device.name, re.I):
+            return "fan"
+    return kind
+
+
+def matrix_layout(device):
+    """Only trust complete, bounded, unambiguous keyboard matrices."""
+    for zone in getattr(device, "zones", []):
+        grid = getattr(zone, "matrix_map", None)
+        if not grid or len(grid) > 16 or not grid[0] or len(grid[0]) > 40:
+            continue
+        if any(len(row) != len(grid[0]) for row in grid):
+            continue
+        indices = [n for row in grid for n in row if n is not None]
+        if not indices or any(type(n) is not int for n in indices):
+            continue
+        ids = [getattr(led, "id", i) for i, led in enumerate(zone.leds)]
+        if any(type(i) is not int or not 0 <= i < len(device.leds) for i in ids):
+            continue
+        if sorted(indices) == list(range(len(ids))):
+            return [[ids[n] if n is not None else None for n in row] for row in grid]
+        if sorted(indices) == sorted(ids):
+            return grid
+    return []
+
+
+def group_ids(target):
+    if not re.fullmatch(r"group:[0-9a-f]{64}(?:,[0-9a-f]{64}){1,15}", target):
+        return []
+    ids = target[6:].split(",")
+    return ids if len(set(ids)) == len(ids) else []
+
+
+def resolve_group(client, target):
+    ids = group_ids(target)
+    if not ids:
+        return [], "invalid"
+    devices = []
+    for uid in ids:
+        matches = [d for d in client.devices if identity(d) == uid]
+        if len(matches) != 1:
+            return [], "ambiguous" if matches else "missing"
+        devices.append(matches[0])
+    if len(list(group_devices(devices, ""))) != len(devices):
+        return [], "ambiguous"
+    return devices, ""
+
+
 def describe(device):
     options = list(modes(device))
+    kind = layout_kind(device)
     return {
+        "kind": kind, "matrix": matrix_layout(device) if kind == "keyboard" else [],
         **snapshot(device), "mouse": is_mouse(device),
         "id": identity(device), "name": device.name, "modes": options, "ledCount": len(device.leds),
         "zones": [{"id": token, "name": label, "count": len(getattr(part, "leds", [part])),
@@ -191,14 +248,20 @@ def execute(client, args):
         args = args[:3]
     if len(args) not in (3, 6) or args[0] != "paint" or not re.fullmatch("[0-9a-fA-F]{6}", args[2]):
         return {"status": "invalid"}
-    devices = [d for d in client.devices if args[1] == "all" or identity(d) == args[1]]
+    grouped = args[1].startswith("group:")
+    if grouped:
+        devices, error = resolve_group(client, args[1])
+        if error:
+            return {"status": error}
+    else:
+        devices = [d for d in client.devices if args[1] == "all" or identity(d) == args[1]]
     if args[1] == "all":
         if preferred and not any(is_mouse(d) and identity(d) == preferred for d in devices):
             return {"status": "missing"}
         devices = list(group_devices(devices, preferred))
     if not devices:
         return {"status": "missing"}
-    if args[1] != "all" and len(devices) > 1:
+    if not grouped and args[1] != "all" and len(devices) > 1:
         return {"status": "ambiguous"}
     color = RGBColor(*bytes.fromhex(args[2]))
     if len(args) == 6:
@@ -208,12 +271,22 @@ def execute(client, args):
         if series and not re.fullmatch(r"(?:[0-9a-fA-F]{6}){2,16}", series):
             return {"status": "invalid"}
         palette = [RGBColor(*bytes.fromhex(series[i:i + 6])) for i in range(0, len(series), 6)]
-        status = scoped(devices[0], color, mode, zone, palette)
-        return {"status": status, **snapshot(devices[0])}
+        if not grouped:
+            status = scoped(devices[0], color, mode, zone, palette)
+            return {"status": status, **snapshot(devices[0])}
+        if zone or mode not in ("", "gradient") or not palette or (mode == "gradient" and len(palette) != 2):
+            return {"status": "invalid"}
+        if any(len(d.leds) < 2 or not any(m["perLed"] for m in modes(d)) for d in devices):
+            return {"status": "unsupported"}
+    else:
+        palette = []
     sent = failed = 0
     for device in devices:
         try:
-            sent += int(paint(device, color))
+            if palette:
+                sent += int(scoped(device, color, mode, "", palette) == "sent")
+            else:
+                sent += int(paint(device, color))
         except Exception:
             failed += 1
     if sent == len(devices):

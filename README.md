@@ -20,12 +20,12 @@ Choose a device, tap a colour and turn on **Follow shell theme**. Change your Se
 | Swatch or complete hex code | Live colour on the selected device or group |
 | Colour wheel | RGB sliders, HSV pad and last custom colour recall |
 | Mode | Native lighting, solid colour or a shell effect |
-| Zone | Whole device, an OpenRGB zone or an individual LED on small devices |
+| Zone | Whole device, an OpenRGB zone or an addressable LED or key |
 | Follow shell theme | The chosen theme role at your preferred intensity |
 | Lights off | Black on the current target |
 | Global profile | A saved OpenRGB configuration across devices |
 
-> **Development build 0.4.0** · Serpantinum API 1 · `krishiv.openrgb`
+> **Development build 0.5.0** · Serpantinum API 1 · `krishiv.openrgb`
 > The bridge has protocol tests. Live shell and hardware verification are pending.
 
 ## Install on CachyOS or Arch
@@ -72,17 +72,45 @@ Automatic startup requires a native `openrgb` command on the shell's PATH with `
 
 The plugin waits up to a minute for device detection. It retries unexpected managed exits with delays of 2, 4 and 8 seconds. Use **Try again** after correcting an installation problem. A separately managed server is checked on the next request, without continuous idle polling.
 
+### Device maps
+
+Choose an individual controller, then open **Map**. Select a key, LED or named zone and tap a shell swatch. **Done** keeps the selection so you can fine-tune it with the mixer or hex input. Use **All zones** for whole-device changes.
+
+<img src="docs/keyboard.png" width="280" alt="Matrix of individually selectable keys">
+<img src="docs/fan.png" width="280" alt="Ring with a selected case fan LED">
+<img src="docs/groups.png" width="280" alt="Named group with two selected devices">
+
+*Qt previews use sample devices and substitute shell controls.*
+
+| Layout | How to read it |
+| --- | --- |
+| Keyboard or keypad | Uses the reported key matrix when complete. Extra lights have their own pages. |
+| Mouse, mousepad or headset | Select a light on the outline. Check the SDK name in the dropdown. |
+| Memory, GPU, cooler, motherboard or strip | Select a marker on the corresponding schematic. |
+| Other hardware | Use the numbered grid or the available named zones. |
+
+Except for validated matrices, maps are diagrams in SDK order. Physical placement, the side of a headset and the number of fans on a card can differ. Check the selected name and test one light first. Individual selection requires per-LED support and 2–512 LEDs. Larger controllers keep zone and whole-device controls. The plugin cannot add hardware support missing from OpenRGB.
+
+### Named groups
+
+Open the layers button beside the device list. Name a group, choose 2–16 controllers and press **Save and select**. Save up to 12 groups. The device menu marks them with a diamond. To change membership, reopen the group editor, choose a group and save. To remove one, press delete and confirm.
+
+- Pick a swatch or custom colour, or enable **Follow shell theme** for the selected group. For independent colours, select and edit each device separately.
+- Group effects appear when all members support them. Wave and gradients require multiple LEDs on each member. Animated devices share one clock. Physical updates are sent sequentially.
+- Missing or duplicate identities block the group. Reconnect and refresh or edit the group. Include one entry per physical device. A write error can still leave a partial update.
+- Presets match the exact membership. After changing membership, save a fresh preset. Only one group or individual target can follow the shell at once.
+
 ### Modes and zones
 
 Pick one device first. In the left menu, **Solid colour** uses the existing automatic Direct or Static selection. The header shows the SDK mode or the running software effect. The menu combines compatible theme effects with native modes from the controller. A native effect with its own colour source stops theme sync. Tap a swatch to return to manual colour. **Theme palette** distributes shell colours across multiple addressable LEDs, starting with your chosen swatch. Turn on Follow shell theme to keep them updated.
 
-The right menu selects a zone. On devices with a single zone and 2–32 LEDs, it also lists individual LEDs. For a G203, try different colours for each reported LED to identify its physical position. OpenRGB determines the available controls. A device can expose fewer regions than its vendor software.
+The right menu selects a zone. On addressable devices with 2–32 LEDs, it also lists individual LEDs. For a G203, try different colours for each reported LED to identify its physical position. OpenRGB determines the available controls. A device can expose fewer regions than its vendor software.
 
 Only modes with per-LED control appear for a selected zone. Switch to **All zones** for whole-device effects. Changes to the hardware mode itself can affect the entire device. Each colour write targets the selected region. One selection can follow theme changes at a time. If you switch zones with sync enabled, sync moves to the new selection.
 
 On a three-LED mouse, tap a dot on the mouse icon, then choose a colour. Repeat for the other two dots. Tap the selected dot again for **All zones**. The dots use SDK order and show reported colours or a software preview. The hardware may arrange them differently.
 
-If G102 and G203 both appear, test each entry separately. If both change the same mouse, open the save icon and choose one controller for group colours. This excludes other mice from group changes. Choose **All mouse controllers** to clear the filter. Individual selections and global OpenRGB profiles remain independent of this setting.
+If G102 and G203 both appear, test each entry separately. If both change the same mouse, open the save icon and choose one controller for **All compatible devices**. Named groups always use their explicit members. Choose **All mouse controllers** to clear the filter. Individual selections and global OpenRGB profiles remain independent of this setting.
 
 ### Theme effects
 
@@ -94,7 +122,7 @@ If G102 and G203 both appear, test each entry separately. If both change the sam
 | Wave | Move the shell colours across two or more LEDs |
 | Spectrum | Cycle through the shell palette in unison |
 
-Animations require a single controller with per-LED Direct mode. **Speed** sets the cycle time from 12 seconds down to 1.5 seconds. Closing the panel keeps an animation playing. Disabling theme follow freezes the palette. Choose **Solid colour**, switch devices or use **Lights off** to stop the animation. Avoid running two effects apps on the same controller.
+Animations require per-LED Direct mode on every selected controller. **Speed** sets the cycle time from 12 seconds down to 1.5 seconds. Closing the panel keeps an animation playing. Disabling theme follow freezes the palette. Choose **Solid colour**, switch devices or use **Lights off** to stop the animation. Avoid running two effects apps on the same controller.
 
 <img src="docs/effects.png" width="300" alt="Theme wave with brightness and speed controls">
 <img src="docs/hsv.png" width="300" alt="Saturation and value pad with hue slider">

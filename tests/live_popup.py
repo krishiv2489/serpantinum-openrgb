@@ -44,6 +44,8 @@ for name in [
     "EffectStream.qml",
     "ManagedServer.qml",
     "ConnectionSetup.qml",
+    "DeviceGroups.qml",
+    "DeviceMap.qml",
 ]:
     shutil.copy(name, p)
 items = {
@@ -72,6 +74,21 @@ Item {
     property string selection:worker.zoneId
     property string mode:worker.modeId
     property int stored:worker.presets.length
+    function removeMember(){inventory=inventory.slice(0,1); worker.refresh(false)}
+    function adaptive(kind,n){
+        const leds=[], pixels=[], grid=[]
+        for (let k=0;k<n;++k) {
+            leds.push({id:"key"+k,name:"Key "+k,count:1,led:true})
+            pixels.push(["#f38ba8","#cba6f7","#89b4fa","#94e2d5"][Math.floor(4*k/n)])
+            if (k%12===0) grid.push([])
+            grid[grid.length-1].push(k)
+        }
+        const modes=[{id:"rgb",name:"Direct",colour:true,perLed:true}]
+        inventory=[{id:"a".repeat(64),name:"Desk",kind:kind,ledCount:n,modes:modes,zones:leds,pixels:pixels,
+            matrix:kind==="keyboard"?grid:[]},
+            {id:"b".repeat(64),name:"Fan",kind:"fan",ledCount:12,modes:modes,zones:[]}]
+        worker.refresh(false)
+    }
     function loadMouse(){
         inventory=[{id:"one",name:"Logitech G203 Lightsync",ledCount:3,mouse:true,
             active:"Direct",pixels:["#ffc000","#80ff00","#3377ff"],
@@ -404,6 +421,70 @@ assert r.property("last") == storedPaint and storedPaint.startswith("paint/one/"
 r.turnOff()
 QTest.qWait(230)
 assert not r.hasLast()
+
+
+def adaptive_setup(kind, count):
+    r.adaptive(kind, count)
+    QTest.qWait(90)
+    find(r, "targets").selected.emit(1, "Desk")
+    QTest.qWait(45)
+    click("openMap")
+
+
+adaptive_setup("keyboard", 48)
+click("pixel36")
+assert r.property("selection") == "key36"
+click("mapColourred")
+QTest.qWait(210)
+assert r.property("last") == "paint/" + ("a" * 64) + "/ff0000//key36/"
+click("leaveMap")
+assert find(r, "zonePicker").property("options").toVariant()[-1].endswith("36")
+for kind in [
+    "ram",
+    "gpu",
+    "fan",
+    "mouse",
+    "mousepad",
+    "headset",
+    "strip",
+    "board",
+    "generic",
+]:
+    adaptive_setup(kind, 8)
+    click("pixel4")
+    assert r.property("selection") == "key4", (kind, r.property("selection"))
+    click("leaveMap")
+adaptive_setup("strip", 90)
+click("nextPage")
+click("pixel58")
+assert r.property("selection") == "key58"
+click("leaveMap")
+click("openGroups")
+find(r, "groupName").setProperty("text", "Desk")
+for i in range(2):
+    find(r, "member" + str(i)).toggled.emit(True)
+click("saveGroup")
+group = "group:" + ("a" * 64) + "," + ("b" * 64)
+assert r.property("chosen") == group
+click("swatch-red")
+QTest.qWait(230)
+assert r.property("last") == "paint/" + group + "/ff0000"
+find(r, "modePicker").selected.emit(4, "Theme wave")
+QTest.qWait(260)
+assert json.loads(r.property("fx"))["target"] == group
+r.startSync()
+QTest.qWait(630)
+assert r.property("syncing")
+r.removeMember()
+QTest.qWait(120)
+assert not r.property("fx") and r.property("chosen") == group
+assert r.property("stateText") == "missing"
+click("openGroups")
+click("deleteGroup")
+click("deleteGroup")
+click("leaveGroups")
+assert r.property("chosen") == "none" and not r.property("syncing")
+print("PASS adaptive layouts, group sync and missing-member protection")
 r.closePanel()
 QTest.qWait(260)
 assert r.property("closed") and r.property("progress") == 0

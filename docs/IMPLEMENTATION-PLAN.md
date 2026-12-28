@@ -8,3 +8,10 @@
 6. Exercise reconnection, duplicate suppression, permission loss and stale targets. Inspect 100% and 150% layouts.
 7. Gate automatic startup and lighting restore behind separate opt-ins. Verify preflight, process ownership and recovery with the panel closed.
 8. On a Serpantinum workstation, complete the manual checks in TESTING.md. Capture a live preview and validate again before any public submission. Review the local helper and permission disclosure with the maintainer.
+
+## Adaptive device milestone
+
+1. Extend the read-only scan with device kind, LED tokens, colours and validated matrices.
+2. Route the maps through existing scope validation and test selection on every diagram.
+3. Add named membership, validate static writes and share one animation clock.
+4. Test missing members, stale keys, mixed capabilities and clean shutdown. Verify physical ordering before release.

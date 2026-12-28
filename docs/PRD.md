@@ -14,10 +14,14 @@ A single bar icon opens lighting controls without leaving the active workspace. 
 | Recover | Explain missing permission, runtime, server, device and unsupported modes. Refresh without restarting the shell. |
 | Respect privacy | Local SDK only. No telemetry, privileged hardware access or automatic service setup. |
 
-For 0.3, provide a mouse preview for three addressable LEDs, RGB and HSV input, random colour, named presets, a static gradient and speed-controlled breathing, wave and spectrum. Send animation frames only to one identified Direct-mode controller. Stop the worker on permission loss. Avoid repeat writes of identical frames.
+For 0.3, provide a mouse preview for three addressable LEDs, RGB and HSV input, random colour, named presets, a static gradient and speed-controlled breathing, wave and spectrum. Send animation frames only to explicitly selected Direct-mode controllers. Stop the worker on permission loss. Avoid repeat writes of identical frames.
 
 Writing firmware or profiles, remote servers and physical confirmation are outside the scope of this version. The OpenRGB application remains the editor for complex zone layouts and effects.
 
 ## First run and startup
 
 Keep automatic launch and lighting restore independent and disabled until chosen. Reuse existing SDK servers, explain missing prerequisites in the popup and support login with the panel closed. Leave user-managed processes and startup settings intact. A previous group or global profile must never replay through single-device restore.
+
+## Adaptive devices and groups
+
+Offer a device-specific schematic, an SDK keyboard matrix where available and a generic fallback. Selecting a light must retain its exact scope in the main editor. Allow explicit device groups to share a colour or effect without changing unrelated devices. Never substitute all devices for a missing group or an absent member.

@@ -91,16 +91,19 @@ class Fixture(socketserver.StreamRequestHandler):
         while header := self.rfile.read(16):
             magic, index, kind, size = struct.unpack("<4sIII", header)
             payload = self.rfile.read(size)
+            controllers = getattr(self.server, "controllers", [self.server.controller])
             if kind == 40:
                 reply = struct.pack("<I", 3)
             elif kind == 0:
-                reply = struct.pack("<I", 1)
+                reply = struct.pack("<I", len(controllers))
             elif kind == 1:
-                reply = self.server.controller
+                reply = controllers[index]
             elif kind == 150:
                 profiles = struct.pack("<H", 1) + u.pack_string("Night")
                 reply = struct.pack("<I", len(profiles)+4) + profiles
             else:
+                if kind == 1050 and hasattr(self.server, "frames"):
+                    self.server.frames.append((index, payload))
                 self.server.writes.append((kind, payload))
                 continue
             self.wfile.write(struct.pack("<4sIII", magic, index, kind, len(reply)) + reply)

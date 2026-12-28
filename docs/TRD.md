@@ -16,7 +16,7 @@ Theme changes restart a short debounce. One pending change can follow a busy req
 
 ## Device capabilities
 
-The existing scan adds controller modes, nonempty zones and small-device LED targets. The three-argument paint path remains the default. Scoped paints append a mode token, region token and optional packed RGB palette. Rebuild tokens on each request, reject stale or ambiguous targets and never substitute a whole-device write for a missing zone. Native modes are device-wide. Independent writes use OpenRGB zone and single-LED operations in a per-LED mode. The theme palette is a static pattern updated on theme events, without an animation daemon.
+The existing scan adds controller modes, nonempty zones and bounded individual LED targets. The three-argument paint path remains the default. Scoped paints append a mode token, region token and optional packed RGB palette. Rebuild tokens on each request, reject stale or ambiguous targets and never substitute a whole-device write for a missing zone. Native modes are device-wide. Independent writes use OpenRGB zone and single-LED operations in a per-LED mode. The theme palette is a static pattern updated on theme events, without an animation daemon.
 
 The design follows the [OpenRGB SDK](https://openrgb.org/sdk.html). The [Effects Plugin](https://openrgb.org/plugins.html) informed the Direct-mode capability check. [OpenRGB Accent Color Sync](https://extensions.gnome.org/extension/8331/openrgb-accent-color-sync/) inspired the desktop accent workflow. The plugin does not bundle these projects or run the Effects Plugin.
 
@@ -26,7 +26,7 @@ The [Quickshell Process](https://quickshell.org/docs/v0.2.1/types/Quickshell.Io/
 
 The worker resolves the device by identity and the zone by token before selecting Direct. It uses fast SDK writes, a monotonic frame clock capped at 20 Hz and a preview limited to 10 Hz while the popup is visible. Black output sleeps until input or an SDK event. An unexpected readable socket invalidates cached indices. Failures retry with exponential backoff up to 30 seconds. Recheck this socket behaviour before upgrading the pinned Python SDK. The driver may reset other LEDs when switching hardware modes.
 
-Group writes skip duplicate IDs or matching device types with identical /dev/ locations. Different names or locations alone cannot prove two controllers represent one mouse. A user can restrict group writes to one mouse ID. Missing preferred mice block the group write. Global profiles always use server scope.
+All-compatible writes skip duplicate IDs or matching device types with identical /dev/ locations. Different names or locations alone cannot prove two controllers represent one mouse. A user can restrict group writes to one mouse ID. Missing preferred mice block the group write. Global profiles always use server scope.
 
 ## Managed server in 0.4
 
@@ -35,3 +35,11 @@ Main.qml requests inventory on opt-in startup. Only a refused SDK connection all
 server.py holds a nonblocking read-only file lock on the installed launcher across exec. It checks the local port and Linux process names before and after testing the native binary's help output for loopback support. It then replaces itself with foreground OpenRGB using a fixed argument vector. Quickshell therefore owns the same PID throughout. No PID from /proc is ever signalled. A competing external launch between the last check and bind is still possible. Separate plugin installations do not share the file lock.
 
 Lighting restore reuses preset validation and the existing write queue. It requires the same single target, an available region and a supported mode. New user actions cancel a pending restore. Existing theme follow settings take priority.
+
+## Device maps and group routing in 0.5
+
+The bridge maps SDK device categories to presentation hints. A fan name on a case, accessory or unknown controller only affects the diagram. The map accepts complete rectangular keyboard matrices up to 40 columns by 16 rows and converts zone-local offsets to controller LED indices. Holes stay empty. Other LEDs use bounded pages in SDK order. The map uses reported colours and sends writes through the existing zone path. Controllers beyond 512 LEDs fall back to their zones and whole-device controls.
+
+A named target encodes the sorted controller identity hashes. Names remain in shell settings. The parser accepts 2–16 distinct hashes and checks each against fresh inventory. Identical hardware paths within a type block a named group. Scoped zone and vendor-mode arguments are invalid for groups. Gradient and palette support are checked across all members before the first write. Static colour operations retain partial-result reporting.
+
+One effect worker resolves all members and checks Direct capabilities before changing modes. It computes a shared phase and writes each device in sequence, suppressing unchanged frames independently. Network or hardware failures cannot roll back earlier writes. The topology notification path drops the entire cached set and resolves from scratch.
