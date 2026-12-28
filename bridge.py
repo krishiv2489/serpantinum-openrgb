@@ -3,6 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import shutil
 import signal
 import sys
 
@@ -242,7 +243,7 @@ def main(args):
         finally:
             client.disconnect()
     except ConnectionRefusedError:
-        return {"status": "offline"}
+        return {"status": "offline", "localBinary": bool(shutil.which("openrgb"))}
     except Exception:
         return {"status": "failed"}
 

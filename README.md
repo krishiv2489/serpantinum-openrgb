@@ -25,7 +25,7 @@ Choose a device, tap a colour and turn on **Follow shell theme**. Change your Se
 | Lights off | Black on the current target |
 | Global profile | A saved OpenRGB configuration across devices |
 
-> **Development build 0.3.0** · Serpantinum API 1 · `krishiv.openrgb`
+> **Development build 0.4.0** · Serpantinum API 1 · `krishiv.openrgb`
 > The bridge has protocol tests. Live shell and hardware verification are pending.
 
 ## Install on CachyOS or Arch
@@ -39,7 +39,7 @@ Use a running Serpantinum shell with the plugin CLI. Keep the extracted folder i
    serpantinum plugin --help
    ~~~
 
-2. Launch OpenRGB as your desktop user. Confirm it detects and controls the mouse. Save your current lighting as a profile if you want to restore it later. Start the SDK server in OpenRGB on port 6742. Keep it running. Use a loopback-only listener where available and avoid exposing this port to other machines.
+2. Choose how to run OpenRGB. For automatic startup, leave OpenRGB closed. If you already run an SDK server on `127.0.0.1:6742`, keep it running. You can save an OpenRGB profile first if you want a backup.
 
 3. Clone the repository into a permanent directory. If you already have an extracted source archive, run `bash setup.sh` from its root instead.
 
@@ -51,13 +51,26 @@ Use a running Serpantinum shell with the plugin CLI. Keep the extracted folder i
    bash setup.sh
    ~~~
 
-   Read setup.sh first. It validates the manifest with your installed shell, installs the pinned Python dependency in a private target folder, runs a read-only scan and links the source. It never starts services or grants itself permission. The scan can display device and profile names. A ready response means the SDK connection works. An offline response means the server is unreachable. Linking can still finish.
+   Read setup.sh first. It validates the manifest with your installed shell, installs the pinned Python dependency in a private target folder, runs a read-only scan and links the source. It never starts services or grants itself permission. The scan can display device and profile names. A ready response means the SDK connection works. An offline response is expected before first launch. Linking can still finish.
 
-4. In Settings → Plugins enable OpenRGB and grant **Run programs**. This permission runs python3 in isolated mode with the bundled `bridge.py` and, during animations, `effects.py`. The client connects only to 127.0.0.1. No internet connection is needed at runtime.
+4. In Settings → Plugins enable OpenRGB and grant **Run programs**. This permission runs python3 in isolated mode with the bundled `bridge.py` and, during animations, `effects.py`. With your consent, `server.py` starts the native OpenRGB executable. The client connects only to 127.0.0.1. No internet connection is needed at runtime.
 
-5. In Settings → Bar → General drag **OpenRGB** onto the bar. Click the bar icon and select the mouse before tapping a swatch. **All compatible devices** is the default on first use. Check the device before choosing all devices.
+5. In Settings → Bar → General drag **OpenRGB** onto the bar. Click the bar icon. If prompted, turn on **Start OpenRGB automatically** once. Select the mouse before tapping a swatch. **All compatible devices** is the default on first use. Check the device before choosing all devices.
 
 ## Use
+
+### Automatic startup
+
+<img src="docs/connection.png" width="300" alt="Qt preview of the connection screen with automatic startup switched off">
+
+Open **Settings → Plugins → OpenRGB** to change either option. Both start disabled.
+
+- **Start OpenRGB automatically** checks the SDK when the plugin loads, even with the popup closed. A working server is reused. If no server answers and no OpenRGB process is detected, the plugin starts a background server on `127.0.0.1:6742`. Turning the switch off, revoking Run programs or unloading the plugin stops its own server. Other clients using that managed server will disconnect.
+- **Restore last device lighting at startup** remembers the next successful single-device selection. Choose a colour or effect after enabling it. Restore requires the same device and compatible region. Group writes, global profiles and Lights off are excluded. Follow shell theme has its own saved settings and takes precedence.
+
+Automatic startup requires a native `openrgb` command on the shell's PATH with `--server-host` and `--server-port` support. If you use Flatpak, an older build or an already-open GUI, start the SDK Server in OpenRGB on loopback or use OpenRGB's own login settings. Choose one startup method.
+
+The plugin waits up to a minute for device detection. It retries unexpected managed exits with delays of 2, 4 and 8 seconds. Use **Try again** after correcting an installation problem. A separately managed server is checked on the next request, without continuous idle polling.
 
 ### Modes and zones
 

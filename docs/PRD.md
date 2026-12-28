@@ -17,3 +17,7 @@ A single bar icon opens lighting controls without leaving the active workspace. 
 For 0.3, provide a mouse preview for three addressable LEDs, RGB and HSV input, random colour, named presets, a static gradient and speed-controlled breathing, wave and spectrum. Send animation frames only to one identified Direct-mode controller. Stop the worker on permission loss. Avoid repeat writes of identical frames.
 
 Writing firmware or profiles, remote servers and physical confirmation are outside the scope of this version. The OpenRGB application remains the editor for complex zone layouts and effects.
+
+## First run and startup
+
+Keep automatic launch and lighting restore independent and disabled until chosen. Reuse existing SDK servers, explain missing prerequisites in the popup and support login with the panel closed. Leave user-managed processes and startup settings intact. A previous group or global profile must never replay through single-device restore.

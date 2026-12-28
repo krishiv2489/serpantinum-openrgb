@@ -42,6 +42,8 @@ for name in [
     "HsvPad.qml",
     "MousePreview.qml",
     "EffectStream.qml",
+    "ManagedServer.qml",
+    "ConnectionSetup.qml",
 ]:
     shutil.copy(name, p)
 items = {
@@ -130,14 +132,24 @@ Item {
     property color red:"red"
     property color sapphire:"blue"
     function has(k){return permitted}
-    function setting(k,v){return v}
-    function setSetting(k,v){}
+    property var settings:({})
+    property bool owned:worker.ownedServer
+    property string connection:worker.setupState
+    property bool hasBinary:true
+    property string scanStatus:"ready"
+    function setting(k,v){return settings[k]===undefined?v:settings[k]}
+    function setSetting(k,v){const obj=Object.assign({}, settings);obj[k]=v;settings=obj}
+    function manageServer(on){setSetting("autoStart",on)}
+    function enableRestore(){setSetting("restoreLast",true)}
+    function hasLast(){return !!settings.lastLighting}
+    function resume(){worker.resumePending=true;worker.refresh(false)}
+    function scan(){worker.retryConnection()}
     function t(k,v){return v}
     function s(v){return v}
     function exec(a,cb){
         count++
         last=a.slice(3).join("/")
-        const result = a[3]==="scan" ? {status:"ready",devices:inventory,profiles:["Dark"]} : {status:"sent"}
+        const result = a[3]==="scan" ? {status:scanStatus,localBinary:hasBinary,devices:scanStatus==="ready"?inventory:[],profiles:["Dark"]} : {status:"sent"}
         const complete = ()=>cb(0, JSON.stringify(result),"")
         if (hold) deferred=complete
         else Qt.callLater(complete)
@@ -343,7 +355,80 @@ r.burst(10)
 r.setProperty("permitted", False)
 QTest.qWait(230)
 assert r.property("count") == before and not r.property("fx")
+assert r.property("connection") == "blocked"
+r.setProperty("scanStatus", "offline")
+r.setProperty("permitted", True)
+QTest.qWait(120)
+assert r.property("connection") == "offline" and not r.property("owned")
+r.setProperty("hasBinary", False)
+click("retryConnection")
+assert r.property("connection") == "noBinary" and not r.property("owned")
+r.setProperty("hasBinary", True)
+click("retryConnection")
+find(r, "autoServer").toggled.emit(True)
+QTest.qWait(250)
+assert r.property("owned") and r.property("connection") == "startingServer"
+r.setProperty("scanStatus", "ready")
+r.scan()
+QTest.qWait(120)
+assert r.property("connection") == "" and r.property("owned")
+r.setProperty("permitted", False)
+QTest.qWait(120)
+assert not r.property("owned")
+r.setProperty("permitted", True)
+QTest.qWait(250)
+assert not r.property("owned"), "existing SDK server must be reused"
+r.setProperty("scanStatus", "failed")
+r.scan()
+QTest.qWait(120)
+assert not r.property("owned"), "bad responses must not start servers"
+r.setProperty("scanStatus", "offline")
+r.scan()
+QTest.qWait(120)
+assert r.property("owned")
+r.manageServer(False)
+QTest.qWait(100)
+assert not r.property("owned")
+r.setProperty("scanStatus", "ready")
+r.scan()
+QTest.qWait(120)
+r.enableRestore()
+r.solid()
+click("swatch-red")
+QTest.qWait(260)
+assert r.hasLast()
+storedPaint = r.property("last")
+r.resume()
+QTest.qWait(280)
+assert r.property("last") == storedPaint and storedPaint.startswith("paint/one/")
+r.turnOff()
+QTest.qWait(230)
+assert not r.hasLast()
 r.closePanel()
 QTest.qWait(260)
 assert r.property("closed") and r.property("progress") == 0
 print("PASS live popup and controller")
+
+# A new session with saved consent must start even if the bar is never opened.
+startup = (p / "Test.qml").read_text().replace("shown:true", "shown:false")
+startup = startup.replace(
+    "property bool permitted: false", "property bool permitted: true"
+)
+startup = startup.replace(
+    "property var settings:({})", "property var settings:({autoStart:true})"
+)
+startup = startup.replace(
+    'property string scanStatus:"ready"', 'property string scanStatus:"offline"'
+)
+(p / "Startup.qml").write_text(startup)
+login = QQuickView()
+login.engine().addImportPath(str(p))
+login.setSource(QUrl.fromLocalFile(str(p / "Startup.qml")))
+assert not login.errors()
+QTest.qWait(350)
+session = login.rootObject()
+assert session.property("owned") and session.property("count") == 1
+session.manageServer(False)
+QTest.qWait(80)
+assert not session.property("owned")
+print("PASS opt-in startup with popup closed")

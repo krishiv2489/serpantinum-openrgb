@@ -3,7 +3,7 @@
   "api": 1,
   "id": "krishiv.openrgb",
   "name": "@name",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "@description",
   "authors": ["Krishiv"],
   "license": "MIT",
@@ -20,6 +20,8 @@
       { "id": "lights", "file": "Lights.qml", "width": 360, "height": 450 }
     ],
     "settings": [
+      { "key": "autoStart", "type": "switch", "label": "@autoStart", "default": false },
+      { "key": "restoreLast", "type": "switch", "label": "@restoreLast", "default": false },
       { "key": "tint", "type": "switch", "label": "@tint", "default": true }
     ]
   }

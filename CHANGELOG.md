@@ -1,6 +1,12 @@
 # Changelog
 
-## 0.3.0 · Development build
+## 0.4.0 · Development build
+
+- Offer opt-in startup of a local OpenRGB server with bounded crash recovery.
+- Guide first-time users through permissions, missing packages, hardware detection and existing GUI sessions.
+- Optionally restore one device selection after checking its identity and capabilities.
+
+## 0.3.0
 
 - Add a theme gradient and Direct-mode breathing, wave and spectrum with adjustable speed.
 - Preview three mouse LEDs and tap each to select its region. Hide redundant whole-device zones.
