@@ -15,10 +15,15 @@ Popup {
     function startExit(cb) { done = cb; enter.stop(); leave.restart(); }
 
     property bool managing: false
+    property string section: ""
+    Connections {
+        target: root.ctl
+        function onTargetChanged() { if (root.section === "layout") root.section = ""; }
+    }
     onCanScanChanged: {
         if (ctl) ctl.panelOpen = canScan;
         if (canScan) ctl.refresh(false);
-        else managing = false;
+        else { managing = false; section = ""; }
     }
     Component.onDestruction: if (ctl) ctl.panelOpen = false
     onVisibleChanged: { intro = 0; if (visible) enter.restart(); }
@@ -48,10 +53,29 @@ Popup {
             anchors.fill: parent
             anchors.margins: root.plugin ? root.plugin.s(16) : 0
             active: !!root.ctl
-            sourceComponent: root.ctl && root.ctl.setupState ? connectionPage : root.managing ? presetsPage : panel
+            sourceComponent: root.ctl && root.ctl.setupState ? connectionPage :
+                root.section === "groups" ? groupPage :
+                root.section === "layout" && root.ctl && root.ctl.device ? layoutPage :
+                root.managing ? presetsPage : panel
         }
     }
 
+    Component {
+        id: groupPage
+        DeviceGroups {
+            ctl: root.ctl
+            plugin: root.plugin
+            onBack: root.section = ""
+        }
+    }
+    Component {
+        id: layoutPage
+        DeviceMap {
+            ctl: root.ctl
+            plugin: root.plugin
+            onBack: root.section = ""
+        }
+    }
     Component {
         id: connectionPage
         ConnectionSetup {
@@ -130,7 +154,9 @@ Popup {
                     Behavior on color { ColorAnimation { duration: 250 } }
                     PluginIcon {
                         anchors.centerIn: parent
-                        text: "󰍽"
+                        text: body.m.grouped || body.m.target === "all" ? "󰽙" :
+                            ({"keyboard":"󰌌","ram":"󰍛","board":"󰚗","fan":"󰈐","gpu":"󰢮",
+                              "strip":"󱁑","headset":"󰋋","mousepad":"󰹟","mouse":"󰍽"})[body.m.device && body.m.device.kind] || "󰌶"
                         font.pixelSize: root.plugin.s(22)
                         color: parent.color.hslLightness > 0.45 ? "black" : "white"
                     }
@@ -153,6 +179,7 @@ Popup {
                                 body.m.automatic ? " · " + root.tr("automatic") : " · " + root.tr(body.m.role || "custom"))
                             : body.m.automatic ? root.tr("automatic")
                             : body.m.follow ? root.tr("following")
+                            : body.m.grouped ? body.m.members.length + " " + root.tr("members")
                             : body.m.target === "all" ? root.tr("oneDevice")
                             : root.tr(body.m.role || "custom")
                         textFormat: Text.PlainText
@@ -176,19 +203,31 @@ Popup {
                 }
             }
 
-            PluginDropdown {
-                Layout.fillWidth: true
-                objectName: "targets"
-                enabled: body.m.allowed && body.m.devices.length > 0
-                options: enabled ? [root.tr("all")].concat(body.m.devices.map(d => root.clean(d.name))) : []
-                placeholderText: root.tr("target")
-                Binding on currentIndex {
-                    value: !body.m.validTarget ? -1 : body.m.target === "all" ? 0 :
-                        1 + body.m.devices.findIndex(d => d.id === body.m.target)
+            RowLayout {
+                spacing: root.plugin.s(8)
+                PluginDropdown {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    objectName: "targets"
+                    enabled: body.m.allowed && body.m.devices.length > 0
+                    readonly property var choices: body.m.devices.concat(body.m.groups)
+                    options: enabled ? [root.tr("all")].concat(choices.map(d =>
+                        (d.id.startsWith("group:") ? "◆ " : "") + root.clean(d.name))) : []
+                    placeholderText: root.tr("target")
+                    Binding on currentIndex {
+                        value: !body.m.validTarget ? -1 : body.m.target === "all" ? 0 :
+                            1 + body.m.devices.concat(body.m.groups).findIndex(d => d.id === body.m.target)
+                    }
+                    onSelected: function(index) {
+                        if (index >= 0 && index <= choices.length)
+                            body.m.chooseDevice(index === 0 ? "all" : choices[index - 1].id);
+                    }
                 }
-                onSelected: function(index) {
-                    if (index >= 0 && index <= body.m.devices.length)
-                        body.m.chooseDevice(index === 0 ? "all" : body.m.devices[index - 1].id);
+                PluginIconButton {
+                    objectName: "openGroups"
+                    icon: "󰽙"
+                    Accessible.name: root.tr("groups")
+                    onClicked: root.section = "groups"
                 }
             }
 
@@ -217,17 +256,23 @@ Popup {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     Layout.preferredWidth: root.plugin.s(158)
-                    enabled: body.m.allowed && body.m.zones.length > 0
-                    options: [root.tr("whole")].concat(body.m.zones.map(z => root.clean(z.name).replace(/^\d+ · Mouse /, "")))
+                    enabled: body.m.allowed && body.m.menuZones.length > 0
+                    options: [root.tr("whole")].concat(body.m.menuZones.map(z => root.clean(z.name).replace(/^\d+ · Mouse /, "")))
                     placeholderText: root.tr("zone")
                     Binding on currentIndex {
                         value: !body.m.zoneId ? 0 : !body.m.zone ? -1 :
-                            1 + body.m.zones.findIndex(z => z.id === body.m.zoneId)
+                            1 + body.m.menuZones.findIndex(z => z.id === body.m.zoneId)
                     }
                     onSelected: function(i) {
-                        if (i >= 0 && i <= body.m.zones.length)
-                            body.m.selectZone(i ? body.m.zones[i - 1].id : "");
+                        if (i >= 0 && i <= body.m.menuZones.length)
+                            body.m.selectZone(i ? body.m.menuZones[i - 1].id : "");
                     }
+                }
+                PluginButton {
+                    objectName: "openMap"
+                    visible: !!body.m.device
+                    text: root.tr("map")
+                    onClicked: root.section = "layout"
                 }
             }
 

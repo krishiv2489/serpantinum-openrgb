@@ -43,3 +43,11 @@ The automated suite tests a real process replacement using a stand-in CLI, exclu
 3. Start an external SDK server and record its PID. Enable and disable the plugin. Confirm the same external server remains. Repeat with the GUI open and SDK disabled. Expect instructions and no second instance.
 4. Stop a managed test instance unexpectedly. Check recovery, repeated failure cutoff and Try again. Revoke permission while starting and during animation.
 5. Enable restore, select a single LED and paint it. Restart with the same device, then with it unplugged. Verify no group fallback. Check that Lights off and a global profile clear the saved selection.
+
+## Maps and groups
+
+1. Check a keyboard with gaps and a second zone. Verify each key against the SDK label and confirm a key beyond index 32 leaves adjacent keys unchanged. Try a long strip on page two.
+2. Compare diagrams with SDK order. Check fallback hardware with native modes only, a multi-zone controller, a three-light mouse and a controller with more than 512 LEDs.
+3. Group two controllers and leave a third unselected. Check colour, brightness, theme changes and Lights off. Try a gradient and Wave on compatible members. Check the third device stays unchanged.
+4. Unplug a member, reorder controllers and refresh. Confirm there is no fallback write. Restore the exact membership and retry. Change the group and check that an older preset cannot address the changed set.
+5. Verify keyboard navigation, long device names, light and dark themes and fractional scaling on the live shell. The automated Qt tests use substitutes for the shell controls.

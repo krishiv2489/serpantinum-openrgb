@@ -1,6 +1,12 @@
 # Changelog
 
-## 0.4.0 · Development build
+## 0.5.0 · Development build
+
+- Add adaptive device maps, validated keyboard matrices, paged LED selection and direct colour editing.
+- Save named groups and synchronize theme roles, static gradients and Direct-mode effects.
+- Validate membership before writing and stop group playback when an inventory scan loses a member.
+
+## 0.4.0
 
 - Offer opt-in startup of a local OpenRGB server with bounded crash recovery.
 - Guide first-time users through permissions, missing packages, hardware detection and existing GUI sessions.

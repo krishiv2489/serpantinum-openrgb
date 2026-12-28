@@ -162,6 +162,7 @@ class SessionTests(unittest.TestCase):
             Obj(name="Mouse", metadata=data.metadata, type=u.DeviceType.MOUSE)
         )
         self.server = TestServer(("127.0.0.1", 0), Fixture)
+        self.data = data
         self.server.controller = data.pack(3)
         self.server.writes = []
         self.server.connections = []
@@ -203,6 +204,28 @@ class SessionTests(unittest.TestCase):
         while not condition() and time.monotonic() < end:
             time.sleep(0.02)
         self.assertTrue(condition(), self.events)
+
+    def test_group_frames_share_connection_and_skip_unselected_device(self):
+        self.data.name = "Unselected"
+        middle = self.data.pack(3)
+        self.data.name = "Second"
+        second = bridge.identity(
+            Obj(
+                name=self.data.name,
+                metadata=self.data.metadata,
+                type=u.DeviceType.MOUSE,
+            )
+        )
+        self.server.controllers = [self.server.controller, middle, self.data.pack(3)]
+        self.server.frames = []
+        self.target = "group:" + self.target + "," + second
+        self.send(kind="spectrum")
+        self.until(lambda: len(self.server.frames) >= 8)
+        self.assertEqual(len(self.server.connections), 1)
+        for i in range(0, 8, 2):
+            a, b = self.server.frames[i : i + 2]
+            self.assertEqual((a[0], b[0]), (0, 2))
+            self.assertEqual(a[1], b[1])
 
     def test_reuse_and_reconnect(self):
         self.send()

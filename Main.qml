@@ -26,9 +26,51 @@ PluginMain {
     property string syncProblem: ""
     property string syncDetail: ""
     readonly property string themeHex: follow && plugin ? hex(plugin.theme[follow.role], follow.level) : ""
+    property var groups: []
+    readonly property bool grouped: target.startsWith("group:")
+    readonly property var currentGroup: groups.find(g => g.id === target)
+    readonly property var members: currentGroup ? currentGroup.id.slice(6).split(",") : []
+    readonly property var selectedDevices: grouped ? devices.filter(d => members.includes(d.id)) :
+        (device ? [device] : [])
     readonly property bool validTarget: target === "all" ? devices.length > 0 :
-        devices.filter(d => d.id === target).length === 1
+        grouped ? members.length >= 2 && members.every(id => uniqueDevice(id)) : uniqueDevice(target)
+    readonly property bool groupSpatial: grouped && validTarget && selectedDevices.every(d =>
+        d.ledCount > 1 && (d.modes || []).some(m => m.perLed))
 
+    function uniqueDevice(id) {
+        return devices.filter(d => d.id === id).length === 1;
+    }
+    function saveGroup(name, ids, previous) {
+        const label = name.trim();
+        if (!allowed || !label || label.length > 24 || /[<>\r\n]/.test(label) ||
+                ids.length < 2 || ids.length > 16 ||
+                !ids.every((id,i) => /^[a-f0-9]{64}$/.test(id) && ids.indexOf(id) === i && uniqueDevice(id)))
+            return false;
+        const key = "group:" + ids.slice().sort().join(",");
+        const kept = groups.filter(g => g.id !== previous);
+        if (kept.length >= 12 || kept.some(g => g.id === key || g.name.toLowerCase() === label.toLowerCase()))
+            return false;
+        if (previous && previous === target && previous !== key) {
+            stop();
+            haltStream();
+        }
+        groups = kept.concat([{id:key, name:label}]);
+        plugin.setSetting("groups", groups);
+        chooseDevice(key);
+        return true;
+    }
+    function deleteGroup(id) {
+        if (!allowed || !groups.some(g => g.id === id)) return;
+        if (id === target) {
+            haltStream();
+            stop();
+            modeId = zoneId = "";
+            target = "none";
+            plugin.setSetting("target", "none");
+        }
+        groups = groups.filter(g => g.id !== id);
+        plugin.setSetting("groups", groups);
+    }
     readonly property bool autoStart: !!plugin && plugin.setting("autoStart", false) === true
     readonly property bool restoreLast: !!plugin && plugin.setting("restoreLast", false) === true
     readonly property bool manage: initialized && allowed && autoStart
@@ -74,14 +116,14 @@ PluginMain {
 
     function rememberLighting() {
         if (!restoreLast) return;
-        const saved = target !== "all" && !follow && scopeValid ? selection("") : null;
+        const saved = target !== "all" && !grouped && !follow && scopeValid ? selection("") : null;
         plugin.setSetting("lastLighting", saved);
     }
     function resumeLighting() {
         if (!resumePending || !allowed || !restoreLast || follow || !scopeValid) return;
         resumePending = false;
         const saved = plugin.setting("lastLighting", null);
-        if (saved && saved.target === target && target !== "all" && !saved.follow)
+        if (saved && saved.target === target && target !== "all" && !grouped && !saved.follow)
             applySelection(saved);
     }
 
@@ -98,7 +140,8 @@ PluginMain {
         (device && device.pixels ? device.pixels : [])
     readonly property bool dynamicMode: ["breathe", "wave", "spectrum"].includes(modeId)
     readonly property bool usePalette: ["palette", "gradient", "wave", "spectrum"].includes(modeId)
-    readonly property bool direct: modes.some(m => m.perLed && m.name.toLowerCase() === "direct")
+    readonly property bool direct: validTarget && selectedDevices.length > 0 &&
+        selectedDevices.every(d => (d.modes || []).some(m => m.perLed && m.name.toLowerCase() === "direct"))
     readonly property var effects: {
         const choices = [];
         if (hasPalette) choices.push("palette", "gradient");
@@ -142,7 +185,7 @@ PluginMain {
     function tuneStream() {
         if (!streamConfig) return;
         const config = JSON.parse(streamConfig);
-        config.preview = panelOpen;
+        config.preview = panelOpen && !grouped;
         config.speed = speed;
         streamConfig = JSON.stringify(config);
     }
@@ -209,7 +252,7 @@ PluginMain {
         if (p.zone && !area) return false;
         const count = area ? area.count : (device ? device.ledCount : 0);
         const nativeMode = modes.find(m => m.id === p.mode && (!area || m.perLed));
-        const spatial = count > 1 && modes.some(m => m.perLed);
+        const spatial = groupSpatial || (count > 1 && modes.some(m => m.perLed));
         if (p.mode && !nativeMode && !(
             (direct && ["breathe","spectrum"].includes(p.mode)) ||
             (spatial && ["gradient","palette"].includes(p.mode)) ||
@@ -234,7 +277,7 @@ PluginMain {
     property string modeId: ""
     property string zoneId: ""
     property string lastCustom: ""
-    readonly property var device: validTarget && target !== "all" ? devices.find(d => d.id === target) : null
+    readonly property var device: validTarget && !grouped && target !== "all" ? devices.find(d => d.id === target) : null
     readonly property var modes: device && device.modes ? device.modes : []
     readonly property var zones: {
         if (!device || !device.zones) return [];
@@ -242,8 +285,9 @@ PluginMain {
         return device.zones.filter(z => z.led || whole.length !== 1 ||
             z.count !== device.ledCount || z.id === zoneId);
     }
+    readonly property var menuZones: zones.filter(z => !z.led || ledEntries.length <= 32 || z.id === zoneId)
     readonly property var zone: zones.find(z => z.id === zoneId)
-    readonly property bool hasPalette: modes.some(m => m.perLed) &&
+    readonly property bool hasPalette: groupSpatial || modes.some(m => m.perLed) &&
         (zoneId ? !!zone && zone.count > 1 : device.ledCount > 1)
     readonly property var options: effects
         .concat(modes.filter(m => !zoneId || m.perLed))
@@ -270,7 +314,7 @@ PluginMain {
         if (dynamicMode) {
             const colours = modeId === "breathe" ? value : palette(role, intensity);
             return ["effect", target, JSON.stringify({target:target, zone:zoneId,
-                colours:colours, kind:modeId, speed:speed, preview:panelOpen})];
+                colours:colours, kind:modeId, speed:speed, preview:panelOpen && !grouped})];
         }
         if (modeId === "gradient") return args.concat(["gradient", zoneId, gradient()]);
         if (!modeId && !zoneId) return args;
@@ -330,6 +374,10 @@ PluginMain {
         const saved = plugin.setting("follow", null);
         speed = Math.min(100, Math.max(1, Number(plugin.setting("speed", 50)) || 50));
         groupMouse = plugin.setting("groupMouse", "");
+        const savedGroups = plugin.setting("groups", []);
+        if (Array.isArray(savedGroups))
+            groups = savedGroups.filter(g => g && typeof g.name === "string" &&
+                /^group:[0-9a-f]{64}(,[0-9a-f]{64}){1,15}$/.test(g.id)).slice(0,12);
         const savedPresets = plugin.setting("presets", []);
         if (Array.isArray(savedPresets)) presets = savedPresets.filter(p => p && typeof p.name === "string").slice(0,12);
         target = plugin.setting("target", "all") || "all";
@@ -342,7 +390,7 @@ PluginMain {
             zoneId = saved.zone || "";
             follow = saved;
         }
-        resumePending = restoreLast && !follow && target !== "all" && !!plugin.setting("lastLighting", null);
+        resumePending = restoreLast && !follow && target !== "all" && !grouped && !!plugin.setting("lastLighting", null);
         initialized = true;
         if (resumePending) startup.restart();
         if (follow) debounce.restart();
@@ -396,6 +444,7 @@ PluginMain {
     }
 
     function sync() {
+        if (grouped && !currentGroup) return;
         if (!follow || !allowed || !themeHex || lastSent === themeHex) return;
         wanted = command(themeHex);
         flush();
@@ -479,7 +528,12 @@ PluginMain {
 
     function chooseDevice(id) {
         if (!allowed || !devices.length) return;
-        if (id !== "all" && devices.filter(d => d.id === id).length !== 1) {
+        const group = groups.find(g => g.id === id);
+        if (group && !id.slice(6).split(",").every(uid => uniqueDevice(uid))) {
+            status = "missing";
+            return;
+        }
+        if (id !== "all" && !group && !uniqueDevice(id)) {
             status = devices.some(d => d.id === id) ? "ambiguous" : "missing";
             return;
         }
@@ -540,6 +594,7 @@ PluginMain {
                 const saved = Array.isArray(result.profiles) ? result.profiles : [];
                 if (JSON.stringify(found) !== JSON.stringify(devices)) devices = found;
                 if (JSON.stringify(saved) !== JSON.stringify(profiles)) profiles = saved;
+                if (grouped && streamConfig && !scopeValid) haltStream();
                 if (status === "ready" && !devices.length) status = "empty";
                 if (status === "ready" && validTarget && !scopeValid) status = "stale";
                 if (status === "ready" && target && !validTarget)

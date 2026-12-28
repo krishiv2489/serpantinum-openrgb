@@ -86,5 +86,20 @@
   "oldBinary": "This build does not advertise local server binding. Update OpenRGB or start the SDK Server manually on 127.0.0.1:6742.",
   "launchFailed": "Automatic startup stopped. Check hardware detection and SDK settings in OpenRGB, then retry.",
   "serverError": "Could not read the SDK response. Check that OpenRGB is using port 6742 and no other app is listening there.",
-  "retry": "Try again"
+  "retry": "Try again",
+  "previousPage": "Previous lights",
+  "nextPage": "Next lights",
+  "map": "Map",
+  "groups": "Device groups",
+  "members": "devices",
+  "newGroup": "New group",
+  "groupName": "Group name",
+  "saveGroup": "Save and select",
+  "removeGroup": "Delete group",
+  "groupHint": "Choose 2–16 devices. Use one entry per physical device.",
+  "offlineMembers": "Some members are unavailable. Saving removes them.",
+  "groupError": "Choose a unique name (up to 24 characters) and device set. Limit 12 groups.",
+  "matrixHint": "OpenRGB key layout · Select a key, then a colour.",
+  "orderHint": "SDK order · Select a light, then a colour.",
+  "wholeOnly": "Whole-device control only"
 }
