@@ -25,3 +25,7 @@ Keep automatic launch and lighting restore independent and disabled until chosen
 ## Adaptive devices and groups
 
 Offer a device-specific schematic, an SDK keyboard matrix where available and a generic fallback. Selecting a light must retain its exact scope in the main editor. Allow explicit device groups to share a colour or effect without changing unrelated devices. Never substitute all devices for a missing group or an absent member.
+
+## Editable lighting
+
+Users can preview and cancel a mix of two to five shell roles or fixed RGB colours. Apply reuses the selected target, zone and intensity. Only named colours track the shell. A saved mix retains its stops. New spatial effects require multiple LEDs and Direct mode. Colour fade also works on one LED.

@@ -15,3 +15,9 @@
 2. Route the maps through existing scope validation and test selection on every diagram.
 3. Add named membership, validate static writes and share one animation clock.
 4. Test missing members, stale keys, mixed capabilities and clean shutdown. Verify physical ordering before release.
+
+## Lighting effects milestone
+
+1. Retain the one-shot static bridge and shared animation worker. Add multi-stop gradients and four Direct effects.
+2. Integrate a cancellable editor, colour previews, preset persistence and opt-in role tracking.
+3. Verify endpoints, loop continuity, group routing, constant-output sleep, old presets and single-LED compatibility.

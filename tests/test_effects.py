@@ -55,6 +55,68 @@ class FrameTests(unittest.TestCase):
         self.assertEqual(bridge.gradient_colors(red, blue, 1), [red])
         self.assertEqual(bridge.scoped(None, red, "gradient", "", [red]), "invalid")
 
+    def test_colour_fade(self):
+        c = prepared(kind="fade")
+        for t, rgb in [
+            (0, (255, 0, 0)),
+            (0.25, (0, 255, 0)),
+            (0.5, (0, 0, 255)),
+            (1, (255, 0, 0)),
+        ]:
+            self.assertEqual(effects.frame(c, t, 4), [rgb] * 4)
+        self.assertEqual(effects.frame(c, 0.15, 1), effects.frame(c, 0.85, 1))
+        for colours in ("ffffff", "123456" * 6):
+            with self.assertRaises(ValueError):
+                prepared(kind="fade", colours=colours)
+
+    def test_constant_palette_sleeps_only_for_uniform_output(self):
+        for kind in ("fade", "wave", "spectrum"):
+            self.assertTrue(prepared(kind=kind, colours="112233112233")["constant"])
+            self.assertFalse(prepared(kind=kind)["constant"])
+        for kind in ("comet", "sparkle", "ripple", "breathe"):
+            self.assertFalse(prepared(kind=kind, colours="ff0000")["constant"])
+            self.assertTrue(prepared(kind=kind, colours="000000")["constant"])
+
+    def test_spatial_loops(self):
+        for kind in ["comet", "ripple", "sparkle"]:
+            with self.subTest(kind=kind):
+                c = prepared(kind=kind, colours="ff8080")
+                a = effects.frame(c, 0, 7)
+                self.assertEqual(a, effects.frame(c, 1, 7))
+                self.assertGreater(len(set(a)), 1)
+                self.assertNotEqual(a, effects.frame(c, 0.2, 7))
+                for phase in (0.0, 0.13, 0.57, 0.91):
+                    for pixel in effects.frame(c, phase, 96):
+                        self.assertTrue(
+                            all(
+                                0 <= channel <= maximum
+                                for channel, maximum in zip(pixel, (255, 128, 128))
+                            )
+                        )
+
+    def test_comet_and_ripple_direction(self):
+        for kind in ("comet", "ripple"):
+            c = prepared(kind=kind, colours="ff0000")
+
+            def brightest(phase):
+                levels = effects.frame(c, phase, 8)
+                return max(range(8), key=levels.__getitem__)
+
+            if kind == "comet":
+                self.assertEqual([brightest(t / 8) for t in range(8)], list(range(8)))
+            else:
+                self.assertIn(brightest(0), [3, 4])
+                self.assertIn(brightest(0.5), [0, 7])
+
+    def test_multistop_gradient(self):
+        r, g, b = u.RGBColor(255, 0, 0), u.RGBColor(0, 255, 0), u.RGBColor(0, 0, 255)
+        self.assertEqual(
+            bridge.ramp_colors([r, g, b], 5),
+            [r, u.RGBColor(128, 128, 0), g, u.RGBColor(0, 128, 128), b],
+        )
+        self.assertEqual(bridge.ramp_colors([r, g, b, g, r], 2), [r, r])
+        self.assertEqual(bridge.scoped(None, r, "gradient", "", [r] * 6), "invalid")
+
     def test_wave(self):
         c = prepared()
         self.assertEqual(effects.frame(c, 0, 3), effects.frame(c, 1, 3))
@@ -247,6 +309,14 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(len(self.frames()), 1)
         self.send(kind="breathe", colours="88aacc")
         self.until(lambda: len(self.frames()) > 1)
+
+    def test_new_effects_use_one_session(self):
+        for kind in ("comet", "ripple", "sparkle", "fade"):
+            before = len(self.frames())
+            self.send(kind=kind)
+            self.until(lambda: len(self.frames()) >= before + 3)
+        self.assertEqual(len(self.server.connections), 1)
+        self.assertEqual(self.events, ["streaming"])
 
     def test_individual_led(self):
         self.send(zone=bridge.key("led", 1, "1", 3))

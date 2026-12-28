@@ -25,7 +25,7 @@ Choose a device, tap a colour and turn on **Follow shell theme**. Change your Se
 | Lights off | Black on the current target |
 | Global profile | A saved OpenRGB configuration across devices |
 
-> **Development build 0.5.0** · Serpantinum API 1 · `krishiv.openrgb`
+> **Development build 0.6.0** · Serpantinum API 1 · `krishiv.openrgb`
 > The bridge has protocol tests. Live shell and hardware verification are pending.
 
 ## Install on CachyOS or Arch
@@ -96,7 +96,7 @@ Except for validated matrices, maps are diagrams in SDK order. Physical placemen
 Open the layers button beside the device list. Name a group, choose 2–16 controllers and press **Save and select**. Save up to 12 groups. The device menu marks them with a diamond. To change membership, reopen the group editor, choose a group and save. To remove one, press delete and confirm.
 
 - Pick a swatch or custom colour, or enable **Follow shell theme** for the selected group. For independent colours, select and edit each device separately.
-- Group effects appear when all members support them. Wave and gradients require multiple LEDs on each member. Animated devices share one clock. Physical updates are sent sequentially.
+- Group effects appear when all members support them. Wave, Gradient, Comet, Ripple and Sparkle require multiple addressable LEDs on each member. Animated devices share one clock. Physical updates are sent sequentially.
 - Missing or duplicate identities block the group. Reconnect and refresh or edit the group. Include one entry per physical device. A write error can still leave a partial update.
 - Presets match the exact membership. After changing membership, save a fresh preset. Only one group or individual target can follow the shell at once.
 
@@ -117,15 +117,30 @@ If G102 and G203 both appear, test each entry separately. If both change the sam
 | Effect | Behaviour |
 | --- | --- |
 | Palette | Spread the shell swatches across addressable LEDs |
-| Gradient | Blend from the selected swatch to the swatch four positions ahead |
+| Gradient | Spread two to five colours across the selected LEDs |
 | Breathing | Pulse one colour between 8% and 100% of the chosen intensity |
 | Wave | Move the shell colours across two or more LEDs |
 | Spectrum | Cycle through the shell palette in unison |
+| Colour fade | Move through two to five colours and back in unison |
+| Comet | Sweep one colour along the LEDs with a fading tail |
+| Ripple | Send a pulse from the centre towards both ends |
+| Sparkle | Light up individual LEDs at staggered intervals |
 
 Animations require per-LED Direct mode on every selected controller. **Speed** sets the cycle time from 12 seconds down to 1.5 seconds. Closing the panel keeps an animation playing. Disabling theme follow freezes the palette. Choose **Solid colour**, switch devices or use **Lights off** to stop the animation. Avoid running two effects apps on the same controller.
 
 <img src="docs/effects.png" width="300" alt="Theme wave with brightness and speed controls">
 <img src="docs/hsv.png" width="300" alt="Saturation and value pad with hue slider">
+
+### Edit a gradient or fade
+
+<img src="docs/gradient.png" width="300" alt="Qt preview of a four-stop gradient using shell colours">
+
+1. Choose **Gradient** for a static pattern or **Colour fade** for an animation. The default pair starts at the selected swatch and ends four swatches ahead.
+2. Open **Edit colours** and select a stop. Pick a named shell colour or enter a six-digit hex value. Add, remove or reverse stops. The strip previews the colours at full intensity.
+3. Press **Apply colours** to send the result at the current brightness. **Cancel** discards the draft. You can switch directly between Gradient and Colour fade to reuse the same stops.
+4. Turn on **Follow shell theme** to update named colours when the theme changes. Fixed hex colours stay fixed. The switch is disabled for an entirely fixed set. To reuse the mix later, save a preset.
+
+A two-LED device displays only the endpoints of a static gradient. Use Colour fade to see every stop over time, including on a single LED. Comet, Ripple and Sparkle use the selected swatch or custom colour in SDK order. Physical placement varies by device.
 
 ### Lighting presets
 

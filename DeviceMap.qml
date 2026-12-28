@@ -259,9 +259,7 @@ ColumnLayout {
                 Accessible.role: Accessible.Button
                 Accessible.name: page.tr(modelData)
                 function apply() {
-                    page.ctl.role = modelData;
-                    if (page.ctl.automatic) page.ctl.modeId = "";
-                    page.ctl.commit(page.theme[modelData]);
+                    page.ctl.pickRole(modelData);
                 }
                 Keys.onSpacePressed: apply()
                 Accessible.onPressAction: apply()

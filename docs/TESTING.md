@@ -51,3 +51,10 @@ The automated suite tests a real process replacement using a stand-in CLI, exclu
 3. Group two controllers and leave a third unselected. Check colour, brightness, theme changes and Lights off. Try a gradient and Wave on compatible members. Check the third device stays unchanged.
 4. Unplug a member, reorder controllers and refresh. Confirm there is no fallback write. Restore the exact membership and retry. Change the group and check that an older preset cannot address the changed set.
 5. Verify keyboard navigation, long device names, light and dark themes and fractional scaling on the live shell. The automated Qt tests use substitutes for the shell controls.
+
+## Gradient and animation checks
+
+1. Apply three colours on a three-LED target, then reverse them. Confirm the centre remains unchanged. Check two endpoints on a two-LED device.
+2. Mix fixed and shell colours, toggle follow and change themes. Verify only the named stops change. Test a black first stop with lighting restore enabled.
+3. Cancel a draft and verify the previous lighting stays active. Enter malformed hex and verify Apply stays disabled. Save a five-stop preset and reload it.
+4. Switch between Gradient and Colour fade, then try Comet, Ripple and Sparkle. Verify speed, brightness, group timing and direct selection of a custom colour. Check the physical order on each controller.

@@ -18,7 +18,8 @@ if __name__ == "__main__":
 from bridge import group_ids, identity, regions, resolve_group, supports
 
 FRAME_INTERVAL = 1 / 20
-EFFECTS = ("breathe", "wave", "spectrum")
+SPATIAL = ("wave", "comet", "ripple", "sparkle")
+EFFECTS = ("breathe", "spectrum", "fade") + SPATIAL
 
 
 class Unavailable(Exception):
@@ -44,6 +45,11 @@ def parse_config(raw):
         raise ValueError
     rgb = bytes.fromhex(data["colours"])
     data["palette"] = [tuple(rgb[i : i + 3]) for i in range(0, len(rgb), 3)]
+    if data["kind"] == "fade" and not 2 <= len(data["palette"]) <= 5:
+        raise ValueError
+    data["constant"] = not any(rgb) or (
+        data["kind"] in ("spectrum", "fade", "wave") and len(set(data["palette"])) == 1
+    )
     return data
 
 
@@ -56,7 +62,32 @@ def sample(palette, position):
 
 def frame(config, phase, count):
     palette = config["palette"]
-    if config["kind"] == "breathe":
+    kind = config["kind"]
+    phase %= 1
+    if kind == "fade":
+        # Ease along the open ramp and back without snapping at either end.
+        t = (1 - math.cos(2 * math.pi * phase)) / 2
+        return [sample(palette, t * (len(palette) - 1) / len(palette))] * count
+    if kind in ("comet", "ripple", "sparkle"):
+        pixels = []
+        for i in range(count):
+            if kind == "comet":
+                # A soft leading edge avoids a jump when the head wraps.
+                trail = (phase - i / count + 0.12) % 1 - 0.12
+                weight = math.exp(-abs(trail) * (6 if trail >= 0 else 36))
+            elif kind == "ripple":
+                # Offset the centre for even-sized arrays, including two LEDs.
+                distance = abs((i + 0.25) / count - 0.5)
+                weight = (0.5 + 0.5 * math.cos(2 * math.pi * (phase - distance))) ** 2
+            else:
+                # Stable offsets give the same result after reconnecting.
+                offset = (i * 0.61803398875) % 1
+                weight = (
+                    0.5 + 0.5 * math.cos(2 * math.pi * (phase * (1 + i % 3) + offset))
+                ) ** 6
+            pixels.append(tuple(round(c * (0.05 + 0.95 * weight)) for c in palette[0]))
+        return pixels
+    if kind == "breathe":
         factor = 0.54 + 0.46 * math.cos(2 * math.pi * phase)
         return [tuple(round(c * factor) for c in palette[0])] * count
     if config["kind"] == "spectrum":
@@ -95,6 +126,11 @@ def resolve(client, config):
         return target
 
     target = part()
+    if (
+        config["kind"] in ("comet", "ripple", "sparkle")
+        and len(getattr(target, "leds", ())) < 2
+    ):
+        raise Unavailable("unsupported")
     if device.active_mode != direct:
         device.set_mode(direct)
         device.update()
@@ -121,7 +157,7 @@ def outputs(client, config):
             for m in device.modes
         ):
             raise Unavailable("unsupported")
-        if config["kind"] == "wave" and len(device.leds) < 2:
+        if config["kind"] in SPATIAL and len(device.leds) < 2:
             raise Unavailable("unsupported")
     return [
         Output(resolve(client, dict(config, target=identity(device))))
@@ -234,12 +270,8 @@ def run(stream, connect, emit, preview=None):
                     preview(["#%02x%02x%02x" % rgb for rgb in output[0].last[:3]])
                 report("streaming")
                 backoff = 1
-                # Black is a single write. Sleep until input or an SDK event.
-                deadline = (
-                    now + FRAME_INTERVAL
-                    if any(any(p) for p in config["palette"])
-                    else None
-                )
+                # Constant colours sleep until input or an SDK event.
+                deadline = now + FRAME_INTERVAL if not config["constant"] else None
             except Exception as exc:
                 close()
                 report(str(exc) if isinstance(exc, Unavailable) else "reconnecting")
