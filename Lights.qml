@@ -55,12 +55,21 @@ Popup {
             active: !!root.ctl
             sourceComponent: root.ctl && root.ctl.setupState ? connectionPage :
                 root.section === "gradient" && root.ctl && root.ctl.rampMode ? gradientPage :
+                root.section === "rules" ? rulesPage :
                 root.section === "groups" ? groupPage :
                 root.section === "layout" && root.ctl && root.ctl.device ? layoutPage :
                 root.managing ? presetsPage : panel
         }
     }
 
+    Component {
+        id: rulesPage
+        RulesPanel {
+            plugin: root.plugin
+            rules: root.ctl.rules
+            onBack: root.section = ""
+        }
+    }
     Component {
         id: gradientPage
         GradientEditor {
@@ -250,7 +259,7 @@ Popup {
                     Layout.preferredWidth: root.plugin.s(158)
                     enabled: body.m.allowed && body.m.options.length > 0
                     options: [root.tr("solid")].concat(body.m.options.map(m =>
-                        m.software ? root.tr(m.id === "palette" ? "spread" : m.id) : root.clean(m.name)))
+                        m.software ? root.tr(m.id + "Short", root.tr(m.id === "palette" ? "spread" : m.id)) : root.clean(m.name)))
                     placeholderText: root.tr("mode")
                     Binding on currentIndex {
                         value: !body.m.modeId ? 0 : !body.m.mode ? -1 :
@@ -386,7 +395,11 @@ Popup {
 
                     RowLayout {
                         PluginText { Layout.fillWidth: true; text: root.tr("brightness", "Brightness") }
-                        PluginText { text: body.m.intensity + "%"; color: body.theme.subtext0 }
+                        PluginText {
+                            text: body.m.rules.reason ? root.tr(body.m.rules.reason) + " · " + body.m.effectiveLevel + "%"
+                                : body.m.intensity + "%"
+                            color: body.m.rules.reason ? body.theme.mauve : body.theme.subtext0
+                        }
                     }
                     PluginSlider {
                         id: level
@@ -534,6 +547,11 @@ Popup {
 
             RowLayout {
                 PluginText { Layout.fillWidth: true; text: root.tr("follow_theme", "Follow shell theme") }
+                PluginButton {
+                    objectName: "openRules"
+                    text: root.tr("rules")
+                    onClicked: root.section = "rules"
+                }
                 PluginSwitch {
                     objectName: "followSwitch"
                     enabled: (body.ready && body.m.canFollow) || !!body.m.follow

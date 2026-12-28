@@ -58,3 +58,10 @@ The automated suite tests a real process replacement using a stand-in CLI, exclu
 2. Mix fixed and shell colours, toggle follow and change themes. Verify only the named stops change. Test a black first stop with lighting restore enabled.
 3. Cancel a draft and verify the previous lighting stays active. Enter malformed hex and verify Apply stays disabled. Save a five-stop preset and reload it.
 4. Switch between Gradient and Colour fade, then try Comet, Ripple and Sparkle. Verify speed, brightness, group timing and direct selection of a custom colour. Check the physical order on each controller.
+
+## Lighting rules
+
+1. Choose a single synced device. Enable battery dimming and unplug AC. Check that the cap applies to solid colours, a gradient and an animation. Verify a lower user brightness stays lower.
+2. Set the night interval across midnight, then across the current hour. Verify the warmth and cap. Equal hours disable the interval.
+3. Set idle delay to one minute. Let the compositor idle, then resume input. Verify the previous effect and intensity return.
+4. Check that the locker updates LockedHint. Lock and unlock with the popup closed during a group effect. Allow one polling interval for each transition. Turn off sync while dimmed and verify the requested intensity returns.

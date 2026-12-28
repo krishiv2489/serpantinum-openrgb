@@ -46,10 +46,22 @@ for name in [
     "ConnectionSetup.qml",
     "DeviceGroups.qml",
     "DeviceMap.qml",
+    "LightingRules.qml",
+    "RulesPanel.qml",
+    "BatterySource.qml",
+    "IdleSource.qml",
     "GradientBand.qml",
     "GradientEditor.qml",
 ]:
     shutil.copy(name, p)
+wayland = p / "Quickshell/Wayland"
+wayland.mkdir()
+(wayland / "qmldir").write_text("module Quickshell.Wayland\nIdleMonitor 1.0 IdleMonitor.qml\n")
+(wayland / "IdleMonitor.qml").write_text("import QtQuick\nQtObject {property int timeout; property bool isIdle:true}")
+power = p / "Quickshell/Services/UPower"
+power.mkdir(parents=True)
+(power / "qmldir").write_text("module Quickshell.Services.UPower\nsingleton UPower 1.0 UPower.qml\n")
+(power / "UPower.qml").write_text("pragma Singleton\nimport QtQuick\nQtObject {property bool onBattery:true}")
 items = {
     "PluginMain": "Item {property var plugin; signal loaded()}",
     "Popup": "Item {property var plugin; property bool shown}",
@@ -165,7 +177,12 @@ Item {
     function scan(){worker.retryConnection()}
     function t(k,v){return v}
     function s(v){return v}
+    property string lockState:"yes"
+    function pollLock(){worker.rules.pollLock()}
+    function hour(n){worker.rules.hour=n}
+    function atNight(n){return worker.rules.inWindow(n,22,7)}
     function exec(a,cb){
+        if (a[0]==="loginctl") {Qt.callLater(()=>cb(0,lockState,""));return true}
         count++
         last=a.slice(3).join("/")
         const result = a[3]==="scan" ? {status:scanStatus,localBinary:hasBinary,devices:scanStatus==="ready"?inventory:[],profiles:["Dark"]} : {status:"sent"}
@@ -226,6 +243,50 @@ assert r.property("chosen") == "one"
 click("swatch-red")
 QTest.qWait(200)
 assert r.property("last") == "paint/one/ff0000", r.property("last")
+assert r.atNight(22) and r.atNight(6)
+assert not r.atNight(7) and not r.atNight(21)
+click("openRules")
+before = r.property("count")
+find(r,"batteryRule").toggled.emit(True)
+find(r,"batteryLimit").moved.emit(50)
+QTest.qWait(640)
+assert r.property("count")==before
+click("leaveRules")
+r.startSync()
+QTest.qWait(720)
+assert r.property("last")=="paint/one/800000",r.property("last")
+click("openRules")
+find(r,"idleRule").toggled.emit(True)
+QTest.qWait(710)
+assert r.property("last")=="paint/one/1a0000",r.property("last")
+find(r,"lockRule").toggled.emit(True)
+QTest.qWait(700)
+assert r.property("last")=="paint/one/000000",r.property("last")
+r.setProperty("lockState","no")
+r.pollLock()
+QTest.qWait(700)
+assert r.property("last")=="paint/one/1a0000"
+find(r,"idleRule").toggled.emit(False)
+find(r,"batteryRule").toggled.emit(False)
+find(r,"nightRule").toggled.emit(True)
+QTest.qWait(60)
+r.hour(23)
+QTest.qWait(710)
+assert r.property("last")=="paint/one/590000", r.property("last")
+click("leaveRules")
+click("swatch-blue")
+QTest.qWait(710)
+assert r.property("last")=="paint/one/000031",r.property("last")
+r.pauseSync()
+QTest.qWait(220)
+assert r.property("last")=="paint/one/0000ff",r.property("last")
+click("openRules")
+find(r,"nightRule").toggled.emit(False)
+find(r,"lockRule").toggled.emit(False)
+click("leaveRules")
+click("swatch-red")
+QTest.qWait(240)
+print("PASS automation precedence, night schedule and restore")
 before = r.property("count")
 field = find(r, "hexField")
 field.textEdited.emit("#00")
@@ -389,6 +450,15 @@ assert json.loads(r.property("fx"))["colours"].startswith("00bbcc")
 find(r, "speedSlider").moved.emit(82)
 assert json.loads(r.property("fx"))["speed"] == 82
 r.hidePopup()
+r.setSetting("lightingRules", {"lock":True})
+r.setProperty("lockState","yes")
+QTest.qWait(750)
+assert not int(json.loads(r.property("fx"))["colours"],16)
+r.setProperty("lockState","no")
+r.pollLock()
+QTest.qWait(730)
+assert json.loads(r.property("fx"))["colours"].startswith("00bbcc")
+r.setSetting("lightingRules", {})
 assert not json.loads(r.property("fx"))["preview"]
 r.showPopup()
 QTest.qWait(80)

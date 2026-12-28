@@ -25,7 +25,20 @@ PluginMain {
     property string lastSent: ""
     property string syncProblem: ""
     property string syncDetail: ""
-    readonly property string themeHex: follow && plugin ? hex(plugin.theme[follow.role], follow.level) : ""
+    readonly property alias rules: automation
+    LightingRules {
+        id: automation
+        plugin: root.plugin
+        tracking: root.initialized && root.allowed && !!root.follow
+    }
+    readonly property int effectiveLevel: Math.min(follow ? follow.level : intensity, automation.limit)
+    readonly property string themeHex: follow && plugin ? outputHex(plugin.theme[follow.role], follow.level) : ""
+
+    function outputHex(colour, level) {
+        const adjusted = automation.nighttime
+            ? Qt.rgba(colour.r, colour.g * 0.80, colour.b * 0.55, 1) : colour;
+        return hex(adjusted, Math.min(level, automation.limit));
+    }
     property var groups: []
     readonly property bool grouped: target.startsWith("group:")
     readonly property var currentGroup: groups.find(g => g.id === target)
@@ -223,7 +236,7 @@ PluginMain {
                        parseInt(s.slice(5,7),16)/255, 1);
     }
     function gradient() {
-        return ramp.map(s => hex(stopColour(s), intensity)).join("");
+        return ramp.map(s => outputHex(stopColour(s), intensity)).join("");
     }
     function applyRamp(list) {
         if (!allowed || !scopeValid || !rampMode || !validStops(list)) return false;
@@ -339,7 +352,7 @@ PluginMain {
     function palette(first, level) {
         const start = Math.max(0, roles.indexOf(first));
         return roles.slice(start).concat(roles.slice(0, start))
-            .map(r => hex(plugin.theme[r], level)).join("");
+            .map(r => outputHex(plugin.theme[r], level)).join("");
     }
 
     function command(value) {
@@ -541,7 +554,15 @@ PluginMain {
     }
 
     function setFollow(on) {
-        if (!on) { stop(); return; }
+        if (!on) {
+            const adjusted = follow && (effectiveLevel !== follow.level || automation.nighttime);
+            stop();
+            if (adjusted && allowed && scopeValid && role) {
+                wanted = command(hex(plugin.theme[role], intensity));
+                send.restart();
+            }
+            return;
+        }
         if (!allowed || !scopeValid) return;
         clearIntent();
         if (!canFollow) return;
