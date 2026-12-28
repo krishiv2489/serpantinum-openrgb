@@ -25,7 +25,7 @@ Choose a device, tap a colour and turn on **Follow shell theme**. Change your Se
 | Lights off | Black on the current target |
 | Global profile | A saved OpenRGB configuration across devices |
 
-> **Development build 0.6.0** · Serpantinum API 1 · `krishiv.openrgb`
+> **Development build 0.7.0** · Serpantinum API 1 · `krishiv.openrgb`
 > The bridge has protocol tests. Live shell and hardware verification are pending.
 
 ## Install on CachyOS or Arch
@@ -63,14 +63,34 @@ Use a running Serpantinum shell with the plugin CLI. Keep the extracted folder i
 
 <img src="docs/connection.png" width="300" alt="Qt preview of the connection screen with automatic startup switched off">
 
-Open **Settings → Plugins → OpenRGB** to change either option. Both start disabled.
+Open **Settings → Plugins → OpenRGB**. Lighting restore defaults to on. Automatic server startup requires your permission.
 
 - **Start OpenRGB automatically** checks the SDK when the plugin loads, even with the popup closed. A working server is reused. If no server answers and no OpenRGB process is detected, the plugin starts a background server on `127.0.0.1:6742`. Turning the switch off, revoking Run programs or unloading the plugin stops its own server. Other clients using that managed server will disconnect.
-- **Restore last device lighting at startup** remembers the next successful single-device selection. Choose a colour or effect after enabling it. Restore requires the same device and compatible region. Group writes, global profiles and Lights off are excluded. Follow shell theme has its own saved settings and takes precedence.
+- **Restore lighting at login and wake** remembers the last successful manual selection, including its device or group, region, mode, brightness, speed and gradient stops. Lights off stays off. A global profile is recalled by its unique name. **All compatible devices** applies to the compatible devices present at restore time. This saves one selection. For a complete multi-device layout, save an OpenRGB profile and load it from the plugin.
+- **Follow shell theme** takes priority and uses the current shell colours and lighting rules. It has its own saved setting. Turn off both follow and restore to disable automatic lighting writes.
+
+After updating, check the restore switch and apply your preferred lighting once. An existing synced theme is already saved. Close the popup and suspend or restart. The plugin waits for your desktop, the SDK and the selected hardware. A missing device or group member never falls back to all devices. The plugin cannot control firmware lighting before login or while the computer is powered down. On Linux it listens for login1 wake events with `gdbus`. If the monitor cannot run, a desktop timer can detect longer sleeps.
 
 Automatic startup requires a native `openrgb` command on the shell's PATH with `--server-host` and `--server-port` support. If you use Flatpak, an older build or an already-open GUI, start the SDK Server in OpenRGB on loopback or use OpenRGB's own login settings. Choose one startup method.
 
 The plugin waits up to a minute for device detection. It retries unexpected managed exits with delays of 2, 4 and 8 seconds. Use **Try again** after correcting an installation problem. A separately managed server is checked on the next request, without continuous idle polling.
+
+### Lighting rules
+
+Choose a device, zone or group, turn on **Follow shell theme**, then open **Rules**. All four switches start off. The settings travel with the current sync target. The popup can stay closed.
+
+<img src="docs/rules.png" width="300" alt="Qt preview of the four optional lighting rules with sample shell controls">
+
+| Rule | Initial setting when enabled |
+| --- | --- |
+| On battery | Cap brightness at 60% while UPower reports battery power |
+| Night mode | Warm colours and cap brightness at 35% from 22:00 to 07:00 local time |
+| When idle | Cap brightness at 10% after five minutes of Wayland idle time |
+| Lights off when locked | Send black while the login session reports a lock |
+
+Adjust the limits, night hours and idle delay in the panel. The lowest applicable limit wins. The brightness slider keeps your original setting, and the label shows the active limit or lower requested level. Night mode reduces green and blue in the output, including fixed gradient stops. Turning off sync during an adjustment restores the requested output. Manual colours and global profiles end sync.
+
+Lock detection checks `loginctl show-session auto --property=LockedHint --value` every ten seconds while enabled and synced. Your locker must update this hint. If the command fails, the plugin retains the last known lock state and retries after a minute. Idle detection requires Quickshell's Wayland IdleMonitor. Battery detection requires Quickshell's UPower integration.
 
 ### Device maps
 

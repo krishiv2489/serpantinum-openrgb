@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell.Io
 import qs.sdk
 
 PluginMain {
@@ -25,7 +26,20 @@ PluginMain {
     property string lastSent: ""
     property string syncProblem: ""
     property string syncDetail: ""
-    readonly property string themeHex: follow && plugin ? hex(plugin.theme[follow.role], follow.level) : ""
+    readonly property alias rules: automation
+    LightingRules {
+        id: automation
+        plugin: root.plugin
+        tracking: root.initialized && root.allowed && !!root.follow
+    }
+    readonly property int effectiveLevel: Math.min(follow ? follow.level : intensity, automation.limit)
+    readonly property string themeHex: follow && plugin ? outputHex(plugin.theme[follow.role], follow.level) : ""
+
+    function outputHex(colour, level) {
+        const adjusted = automation.nighttime
+            ? Qt.rgba(colour.r, colour.g * 0.80, colour.b * 0.55, 1) : colour;
+        return hex(adjusted, Math.min(level, automation.limit));
+    }
     property var groups: []
     readonly property bool grouped: target.startsWith("group:")
     readonly property var currentGroup: groups.find(g => g.id === target)
@@ -68,11 +82,12 @@ PluginMain {
             target = "none";
             plugin.setSetting("target", "none");
         }
+        if (savedLighting && savedLighting.target === id) plugin.setSetting("lastLighting", null);
         groups = groups.filter(g => g.id !== id);
         plugin.setSetting("groups", groups);
     }
     readonly property bool autoStart: !!plugin && plugin.setting("autoStart", false) === true
-    readonly property bool restoreLast: !!plugin && plugin.setting("restoreLast", false) === true
+    readonly property bool restoreLast: !!plugin && plugin.setting("restoreLast", true) === true
     readonly property bool manage: initialized && allowed && autoStart
     property bool localBinary: true
     readonly property bool ownedServer: server.running
@@ -82,6 +97,59 @@ PluginMain {
         ["offline", "dependency", "python", "helperMissing", "empty"].includes(status) ? status :
             (!devices.length && ["failed", "badResponse"].includes(status) ? "serverError" : ""))
     property bool resumePending: false
+
+    readonly property var savedLighting: restoreLast ? plugin.setting("lastLighting", null) : null
+    readonly property bool watchWake: initialized && allowed && (!!follow || !!savedLighting)
+    property int replayGeneration: -1
+
+    // login1 sends true before suspend and false after resume. Wait for USB
+    // enumeration, then check the SDK again even if the colour hasn't changed.
+    Process {
+        id: loginMonitor
+        running: root.watchWake
+        command: ["gdbus", "monitor", "--system", "--dest", "org.freedesktop.login1",
+                  "--object-path", "/org/freedesktop/login1"]
+        stdout: SplitParser {
+            onRead: function(line) { root.sleepSignal(line); }
+        }
+    }
+    function sleepSignal(line) {
+        if (watchWake && line.includes("org.freedesktop.login1.Manager.PrepareForSleep (false,"))
+            wakeDelay.restart();
+    }
+    // Without gdbus, a long gap in desktop timer ticks is a best-effort hint.
+    Timer {
+        running: root.watchWake && !loginMonitor.running
+        repeat: true
+        interval: 4000
+        property double previous: 0
+        onRunningChanged: previous = Date.now()
+        onTriggered: {
+            const now = Date.now();
+            if (previous && now - previous > interval + 2000) wakeDelay.restart();
+            previous = now;
+        }
+    }
+    Timer {
+        id: wakeDelay
+        interval: 1200
+        onTriggered: {
+            if (!root.watchWake || root.wanted) return;
+            if (!root.follow && root.savedLighting.target && root.savedLighting.target !== root.target) return;
+            if (root.busy) {
+                restart();
+                return;
+            }
+            if (root.follow) {
+                automation.hour = new Date().getHours();
+                automation.pollLock();
+            }
+            root.haltStream();
+            root.lastSent = root.syncProblem = "";
+            root.resumePending = !root.follow;
+            root.retryConnection();
+        }
+    }
 
     ManagedServer {
         id: server
@@ -102,29 +170,46 @@ PluginMain {
         if (!initialized) return;
         if (!restoreLast) {
             resumePending = false;
-            plugin.setSetting("lastLighting", null);
+            // Do not mutate the settings object while its binding is evaluating.
+            Qt.callLater(() => {
+                if (plugin && !restoreLast) plugin.setSetting("lastLighting", null);
+            });
         }
     }
     Timer {
         id: startup
         interval: 100
         onTriggered: {
-            if (root.allowed && (root.manage || root.resumePending) && !root.busy)
+            if (root.allowed && (root.manage || root.resumePending || root.follow))
                 root.refresh(!!root.follow);
         }
     }
 
-    function rememberLighting() {
-        if (!restoreLast) return;
-        const saved = target !== "all" && !grouped && !follow && scopeValid ? selection("") : null;
+    function rememberLighting(off) {
+        if (!restoreLast || follow || !scopeValid) return;
+        const saved = selection("");
+        saved.off = off === true;
+        if (target === "all") saved.mouse = groupMouse;
         plugin.setSetting("lastLighting", saved);
     }
     function resumeLighting() {
-        if (!resumePending || !allowed || !restoreLast || follow || !scopeValid) return;
+        if (!resumePending || !allowed || !savedLighting || follow) return;
+        const saved = savedLighting;
         resumePending = false;
-        const saved = plugin.setting("lastLighting", null);
-        if (saved && saved.target === target && target !== "all" && !grouped && !saved.follow)
-            applySelection(saved);
+        if (saved.profile) {
+            if (profiles.filter(name => name === saved.profile).length !== 1) {
+                status = "missingProfile";
+                return;
+            }
+            loadProfile(saved.profile);
+        } else {
+            if (saved.target !== target || saved.follow || (target === "all" && saved.mouse !== groupMouse)) return;
+            if (!applySelection(saved)) {
+                status = "stale";
+                return;
+            }
+        }
+        replayGeneration = generation;
     }
 
     property int speed: 50
@@ -223,7 +308,7 @@ PluginMain {
                        parseInt(s.slice(5,7),16)/255, 1);
     }
     function gradient() {
-        return ramp.map(s => hex(stopColour(s), intensity)).join("");
+        return ramp.map(s => outputHex(stopColour(s), intensity)).join("");
     }
     function applyRamp(list) {
         if (!allowed || !scopeValid || !rampMode || !validStops(list)) return false;
@@ -302,7 +387,8 @@ PluginMain {
         custom = p.custom;
         intensity = p.level;
         setSpeed(p.speed);
-        if (p.follow && role && canFollow) setFollow(true);
+        if (p.off === true) off();
+        else if (p.follow && role && canFollow) setFollow(true);
         else if (role) commit(plugin.theme[role]);
         else useCustom(custom);
         return true;
@@ -339,7 +425,7 @@ PluginMain {
     function palette(first, level) {
         const start = Math.max(0, roles.indexOf(first));
         return roles.slice(start).concat(roles.slice(0, start))
-            .map(r => hex(plugin.theme[r], level)).join("");
+            .map(r => outputHex(plugin.theme[r], level)).join("");
     }
 
     function command(value) {
@@ -427,10 +513,10 @@ PluginMain {
             if (rampMode && validStops(saved.stops)) stops = saved.stops.slice();
             if (canFollow) follow = saved;
         }
-        resumePending = restoreLast && !follow && target !== "all" && !grouped && !!plugin.setting("lastLighting", null);
+        resumePending = !follow && !!savedLighting;
+        if (resumePending && typeof savedLighting.target === "string") target = savedLighting.target;
         initialized = true;
-        if (resumePending) startup.restart();
-        if (follow) debounce.restart();
+        if (resumePending || follow) startup.restart();
     }
 
     Component.onCompleted: restore()
@@ -454,8 +540,8 @@ PluginMain {
             devices = [];
             profiles = [];
         } else if (initialized) {
-            if (follow) debounce.restart();
-            if (resumePending) startup.restart();
+            resumePending = !follow && !!savedLighting;
+            if (resumePending || follow) startup.restart();
         }
     }
 
@@ -472,6 +558,7 @@ PluginMain {
     }
 
     function clearIntent() {
+        wakeDelay.stop();
         resumePending = false;
         ++generation;
         send.stop();
@@ -482,7 +569,7 @@ PluginMain {
 
     function sync() {
         if (grouped && !currentGroup) return;
-        if (!follow || !allowed || !themeHex || lastSent === themeHex) return;
+        if (!follow || !allowed || !scopeValid || !themeHex || lastSent === themeHex) return;
         wanted = command(themeHex);
         flush();
     }
@@ -527,11 +614,11 @@ PluginMain {
     }
 
     function off() {
-        if (!scopeValid) return;
+        if (!allowed || !scopeValid) return;
         haltStream();
         modeId = "";
         queue("000000");
-        if (restoreLast) plugin.setSetting("lastLighting", null);
+        if (wanted) wanted.off = true;
     }
 
     function commit(colour) {
@@ -541,7 +628,15 @@ PluginMain {
     }
 
     function setFollow(on) {
-        if (!on) { stop(); return; }
+        if (!on) {
+            const wasFollowing = !!follow;
+            stop();
+            if (wasFollowing && allowed && scopeValid && role) {
+                wanted = command(hex(plugin.theme[role], intensity));
+                send.restart();
+            }
+            return;
+        }
         if (!allowed || !scopeValid) return;
         clearIntent();
         if (!canFollow) return;
@@ -558,7 +653,6 @@ PluginMain {
         stop();
         haltStream();
         modeId = zoneId = "";
-        if (restoreLast) plugin.setSetting("lastLighting", null);
         wanted = ["profile", name];
         flush();
     }
@@ -621,12 +715,13 @@ PluginMain {
                 if (localBinary) server.offline();
             }
             if (scan && status === "ready") server.connected();
-            if (args[0] === "paint" && restoreLast && ["sent","native"].includes(status)) {
-                // The first stop can be black while the rest of a gradient is lit.
-                const sentColours = args[5] || args[2];
-                if (/^0+$/.test(sentColours)) plugin.setSetting("lastLighting", null);
-                else rememberLighting();
+            if (!scan && ticket === replayGeneration) {
+                replayGeneration = -1;
+                if (["offline", "missing", "failed"].includes(status) && savedLighting) resumePending = true;
             }
+            if (args[0] === "paint" && ["sent","native"].includes(status)) rememberLighting(args.off);
+            if (args[0] === "profile" && status === "profileSent" && restoreLast)
+                plugin.setSetting("lastLighting", {profile:args[1]});
             detail = status === "partial" ? " (" + result.sent + "/" + result.total + ")" : "";
             if (args[0] === "scan") {
                 const found = Array.isArray(result.devices) ? result.devices : [];
@@ -635,11 +730,12 @@ PluginMain {
                 if (JSON.stringify(saved) !== JSON.stringify(profiles)) profiles = saved;
                 if (grouped && streamConfig && !scopeValid) haltStream();
                 if (status === "ready" && !devices.length) status = "empty";
-                if (status === "ready" && validTarget && !scopeValid) status = "stale";
-                if (status === "ready" && target && !validTarget)
+                const globalReplay = resumePending && savedLighting && savedLighting.profile;
+                if (!globalReplay && status === "ready" && validTarget && !scopeValid) status = "stale";
+                if (!globalReplay && status === "ready" && target && !validTarget)
                     status = devices.some(d => d.id === target) ? "ambiguous" : "missing";
             }
-            if (scan && status === "ready" && resumePending) resumeLighting();
+            if (scan && status === "ready" && resumePending && !scanPending) resumeLighting();
             if (args[0] === "paint" && result.active && args[1] === target) {
                 devices = devices.map(d => d.id === target ?
                     Object.assign({}, d, {active:result.active, pixels:result.pixels}) : d);

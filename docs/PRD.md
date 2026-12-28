@@ -20,7 +20,7 @@ Writing firmware or profiles, remote servers and physical confirmation are outsi
 
 ## First run and startup
 
-Keep automatic launch and lighting restore independent and disabled until chosen. Reuse existing SDK servers, explain missing prerequisites in the popup and support login with the panel closed. Leave user-managed processes and startup settings intact. A previous group or global profile must never replay through single-device restore.
+Keep server launch opt-in and restore the last successful lighting choice by default after login and resume. Respect explicit opt-out, give sync priority and keep the popup closed. Require valid device identities, complete group membership or a unique profile name. Leave user-managed processes and startup settings intact.
 
 ## Adaptive devices and groups
 

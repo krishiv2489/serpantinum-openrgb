@@ -42,7 +42,8 @@ The automated suite tests a real process replacement using a stand-in CLI, exclu
 2. Restart the shell with the popup closed. Verify a single foreground OpenRGB process and loopback binding with `ss -ltnp 'sport = :6742'`. Disable automatic launch and verify that process exits.
 3. Start an external SDK server and record its PID. Enable and disable the plugin. Confirm the same external server remains. Repeat with the GUI open and SDK disabled. Expect instructions and no second instance.
 4. Stop a managed test instance unexpectedly. Check recovery, repeated failure cutoff and Try again. Revoke permission while starting and during animation.
-5. Enable restore, select a single LED and paint it. Restart with the same device, then with it unplugged. Verify no group fallback. Check that Lights off and a global profile clear the saved selection.
+5. With restore enabled, paint one LED. Restart with the popup closed and the device unplugged. Connect it and verify only the saved LED is addressed. Repeat with Lights off, a named profile and a group with a missing member. Verify no fallback or profile replay loop.
+6. Suspend and resume with theme Spectrum running and the popup closed. Verify speed, brightness and active limits. Repeat with delayed SDK startup and an unchanged solid colour. Make a different choice during the wake delay and check it wins. Disable follow and restore, then verify wake sends no lighting commands.
 
 ## Maps and groups
 
@@ -58,3 +59,10 @@ The automated suite tests a real process replacement using a stand-in CLI, exclu
 2. Mix fixed and shell colours, toggle follow and change themes. Verify only the named stops change. Test a black first stop with lighting restore enabled.
 3. Cancel a draft and verify the previous lighting stays active. Enter malformed hex and verify Apply stays disabled. Save a five-stop preset and reload it.
 4. Switch between Gradient and Colour fade, then try Comet, Ripple and Sparkle. Verify speed, brightness, group timing and direct selection of a custom colour. Check the physical order on each controller.
+
+## Lighting rules
+
+1. Choose a single synced device. Enable battery dimming and unplug AC. Check that the cap applies to solid colours, a gradient and an animation. Verify a lower user brightness stays lower.
+2. Set the night interval across midnight, then across the current hour. Verify the warmth and cap. Equal hours disable the interval.
+3. Set idle delay to one minute. Let the compositor idle, then resume input. Verify the previous effect and intensity return.
+4. Check that the locker updates LockedHint. Lock and unlock with the popup closed during a group effect. Allow one polling interval for each transition. Turn off sync while dimmed and verify the requested intensity returns.
