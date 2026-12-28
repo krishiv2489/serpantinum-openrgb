@@ -48,6 +48,7 @@ for name in [
     "DeviceMap.qml",
     "LightingRules.qml",
     "RulesPanel.qml",
+    "Preferences.qml",
     "BatterySource.qml",
     "IdleSource.qml",
     "GradientBand.qml",
@@ -239,10 +240,35 @@ assert r.property("count") == 0
 r.setProperty("permitted", True)
 QTest.qWait(80)
 assert r.property("stateText") == "empty", r.property("stateText")
+click("offlineSettings")
+assert find(r, "pref_autoStart").property("checked") is False
+click("leaveSettings")
 r.setup()
 QTest.qWait(650)
 assert r.property("progress") == 1
 assert r.property("chosen") == "all"
+before = r.property("count")
+click("openSettings")
+scroll = find(r, "settingsScroll")
+assert scroll.property("contentHeight") > scroll.height()
+for key, default in [("restoreLast", True), ("livePreview", True), ("reduceMotion", False),
+                     ("preferHsv", False), ("tint", True)]:
+    switch = find(r, "pref_" + key)
+    assert switch.property("checked") == default, key
+    switch.toggled.emit(not default)
+    assert switch.property("checked") != default, key
+    if key != "preferHsv":
+        switch.toggled.emit(default)
+click("settingsRules")
+click("leaveRules")
+assert find(r, "pref_preferHsv").property("checked")
+click("leaveSettings")
+click("customPicker")
+assert find(r, "svPad").isVisible()
+click("doneMixing")
+r.setSetting("preferHsv", False)
+assert r.property("count") == before
+print("PASS offline preferences, switch bindings, rules return path and HSV default")
 click("deviceOrb")
 assert r.property("chosen") == "one"
 click("swatch-red")
@@ -449,6 +475,14 @@ import json
 
 assert json.loads(r.property("fx"))["kind"] == "wave"
 assert r.property("stateText") == "streaming"
+animation = json.loads(r.property("fx"))
+assert animation["preview"]
+r.setSetting("livePreview", False)
+QTest.qWait(30)
+assert json.loads(r.property("fx")) == dict(animation, preview=False)
+r.setSetting("livePreview", True)
+QTest.qWait(30)
+assert json.loads(r.property("fx")) == animation
 r.startSync()
 r.changeAccent()
 QTest.qWait(710)

@@ -4,6 +4,7 @@ import qs.sdk
 
 ColumnLayout {
     id: page
+    signal openSettings()
     required property var plugin
     required property var ctl
     readonly property string stateKey: ctl.setupState
@@ -21,6 +22,13 @@ ColumnLayout {
             text: "OpenRGB"
             font.bold: true
             font.pixelSize: page.plugin.s(17)
+        }
+        PluginIconButton {
+            objectName: "offlineSettings"
+            visible: page.ctl.allowed
+            icon: "󰒓"
+            Accessible.name: page.tr("settings")
+            onClicked: page.openSettings()
         }
     }
     Item { Layout.fillHeight: true }

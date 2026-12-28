@@ -29,10 +29,10 @@ Popup {
     onVisibleChanged: { intro = 0; if (visible) enter.restart(); }
     Component.onCompleted: if (visible) enter.restart()
 
-    NumberAnimation { id: enter; target: root; property: "intro"; to: 1; duration: 600; easing.type: Easing.OutExpo }
+    NumberAnimation { id: enter; target: root; property: "intro"; to: 1; duration: root.ctl && root.ctl.reduceMotion ? 0 : 260; easing.type: Easing.OutExpo }
     SequentialAnimation {
         id: leave
-        NumberAnimation { target: root; property: "intro"; to: 0; duration: 160; easing.type: Easing.InQuart }
+        NumberAnimation { target: root; property: "intro"; to: 0; duration: root.ctl && root.ctl.reduceMotion ? 0 : 140; easing.type: Easing.InQuart }
         ScriptAction {
             script: {
                 const callback = root.done;
@@ -53,7 +53,9 @@ Popup {
             anchors.fill: parent
             anchors.margins: root.plugin ? root.plugin.s(16) : 0
             active: !!root.ctl
-            sourceComponent: root.ctl && root.ctl.setupState ? connectionPage :
+            sourceComponent: root.section === "settings" ? settingsPage :
+                root.section === "settingsRules" ? rulesPage :
+                root.ctl && root.ctl.setupState ? connectionPage :
                 root.section === "gradient" && root.ctl && root.ctl.rampMode ? gradientPage :
                 root.section === "rules" ? rulesPage :
                 root.section === "groups" ? groupPage :
@@ -63,11 +65,20 @@ Popup {
     }
 
     Component {
+        id: settingsPage
+        Preferences {
+            plugin: root.plugin
+            ctl: root.ctl
+            onBack: root.section = ""
+            onOpenRules: root.section = "settingsRules"
+        }
+    }
+    Component {
         id: rulesPage
         RulesPanel {
             plugin: root.plugin
             rules: root.ctl.rules
-            onBack: root.section = ""
+            onBack: root.section = root.section === "settingsRules" ? "settings" : ""
         }
     }
     Component {
@@ -97,6 +108,7 @@ Popup {
     Component {
         id: connectionPage
         ConnectionSetup {
+            onOpenSettings: root.section = "settings"
             ctl: root.ctl
             plugin: root.plugin
         }
@@ -146,7 +158,7 @@ Popup {
             RowLayout {
                 Layout.preferredHeight: root.plugin.s(48)
                 Layout.maximumHeight: root.plugin.s(48)
-                spacing: root.plugin.s(12)
+                spacing: root.plugin.s(8)
                 Rectangle {
                     visible: !body.m.threeLights
                     Layout.preferredWidth: root.plugin.s(48)
@@ -216,9 +228,16 @@ Popup {
                     onClicked: root.managing = true
                 }
                 PluginIconButton {
+                    objectName: "refreshDevices"
                     icon: "󰑐"
                     Accessible.name: root.tr("refresh")
                     onClicked: body.m.refresh(true)
+                }
+                PluginIconButton {
+                    objectName: "openSettings"
+                    icon: "󰒓"
+                    Accessible.name: root.tr("settings")
+                    onClicked: root.section = "settings"
                 }
             }
 
@@ -305,7 +324,7 @@ Popup {
                     visible: !body.mixing
                     anchors.fill: parent
                     anchors.margins: root.plugin.s(14)
-                    spacing: root.plugin.s(body.m.modeId === "fade" ? 5 : 10)
+                    spacing: root.plugin.s(body.m.modeId === "fade" ? 5 : body.m.dynamicMode ? 7 : 10)
 
                     // Theme swatches: one tap applies, no Apply button
                     RowLayout {
@@ -358,8 +377,8 @@ Popup {
                             function openMixer() {
                                 body.channels = [body.chosen.r, body.chosen.g, body.chosen.b].map(c => Math.round(c * 255));
                                 body.previous = body.m.lastCustom;
-                                body.hsv = false;
                                 body.mixing = true;
+                                body.hsv = body.m.preferHsv;
                             }
                             Keys.onSpacePressed: openMixer()
                             Accessible.onPressAction: openMixer()
@@ -404,6 +423,7 @@ Popup {
                     PluginSlider {
                         id: level
                         objectName: "brightness"
+                        Accessible.name: root.tr("brightness")
                         Layout.fillWidth: true
                         from: 0; to: 100; stepSize: 1; defaultValue: 100
                         value: body.m.intensity
@@ -415,13 +435,29 @@ Popup {
                         }
                         onDragFinished: body.m.commit(body.chosen)
                     }
-                    RowLayout {
+                    GridLayout {
                         visible: body.m.dynamicMode
-                        PluginText { text: root.tr("speed") }
+                        columns: body.m.rampMode ? 3 : 2
+                        rowSpacing: root.plugin.s(6)
+                        columnSpacing: root.plugin.s(8)
+                        PluginText {
+                            Layout.fillWidth: !body.m.rampMode
+                            text: root.tr("speed")
+                        }
+                        PluginText {
+                            Layout.row: 0
+                            Layout.column: body.m.rampMode ? 2 : 1
+                            color: body.theme.subtext0
+                            text: Math.round(speed.value) + "%"
+                        }
                         PluginSlider {
                             id: speed
                             objectName: "speedSlider"
+                            Accessible.name: root.tr("speed")
                             accentColor: body.theme.mauve
+                            Layout.row: body.m.rampMode ? 0 : 1
+                            Layout.column: body.m.rampMode ? 1 : 0
+                            Layout.columnSpan: body.m.rampMode ? 1 : 2
                             Layout.fillWidth: true
                             from: 1
                             to: 100
@@ -430,7 +466,6 @@ Popup {
                             onMoved: function(v) { if (!isDragging) body.m.setSpeed(v); }
                             onDragFinished: body.m.setSpeed(value)
                         }
-                        PluginText { text: Math.round(speed.value) + "%" }
                     }
                     RowLayout {
                         visible: body.m.rampMode
@@ -554,6 +589,7 @@ Popup {
                 }
                 PluginSwitch {
                     objectName: "followSwitch"
+                    Accessible.name: root.tr("follow_theme")
                     enabled: (body.ready && body.m.canFollow) || !!body.m.follow
                     Binding on checked { value: !!body.m.follow }
                     onToggled: function(on) { body.m.setFollow(on); }

@@ -66,3 +66,10 @@ The automated suite tests a real process replacement using a stand-in CLI, exclu
 2. Set the night interval across midnight, then across the current hour. Verify the warmth and cap. Equal hours disable the interval.
 3. Set idle delay to one minute. Let the compositor idle, then resume input. Verify the previous effect and intensity return.
 4. Check that the locker updates LockedHint. Lock and unlock with the popup closed during a group effect. Allow one polling interval for each transition. Turn off sync while dimmed and verify the requested intensity returns.
+
+## Popup preferences
+
+1. Open the gear with the SDK online and offline. Check all six switches against Settings → Plugins → OpenRGB. Reopen the popup to verify persistence.
+2. Scroll and tab through preferences at 100% and 150% scale. Open Lighting rules and return. Check both night labels, idle delay and caps.
+3. With Spectrum playing, disable live preview. Check the mouse keeps animating and the popup stops refreshing its LED colours. Enable preview and verify the speed stays unchanged.
+4. Enable HSV and reduced motion. Check the colour field opens first, RGB remains available and closing the popup completes without a delay.
