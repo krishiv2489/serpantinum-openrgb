@@ -67,16 +67,26 @@ ColumnLayout {
                         visible: row.selected && row.modelData === "night"
                         Repeater {
                             model: ["start","end"]
-                            delegate: PluginDropdown {
+                            delegate: ColumnLayout {
                                 required property string modelData
-                                id: boundary
-                                objectName: modelData + "Hour"
-                                Accessible.name: page.tr(modelData + "Hour")
+                                id: timeField
                                 Layout.fillWidth: true
-                                options: page.hours
-                                Binding on currentIndex { value: page.rules[boundary.modelData] }
-                                onSelected: function(i) {
-                                    if (i >= 0 && i < 24) page.rules.save(modelData, i);
+                                spacing: page.s(4)
+                                PluginText {
+                                    text: page.tr(timeField.modelData === "start" ? "nightFrom" : "nightUntil")
+                                    color: page.plugin.theme.subtext1
+                                    font.pixelSize: page.s(11)
+                                }
+                                PluginDropdown {
+                                    readonly property string key: timeField.modelData
+                                    objectName: key + "Hour"
+                                    Accessible.name: page.tr(key + "Hour")
+                                    Layout.fillWidth: true
+                                    options: page.hours
+                                    Binding on currentIndex { value: page.rules[timeField.modelData] }
+                                    onSelected: function(i) {
+                                        if (i >= 0 && i < 24) page.rules.save(timeField.modelData, i);
+                                    }
                                 }
                             }
                         }
@@ -89,6 +99,12 @@ ColumnLayout {
                     }
                     RowLayout {
                         visible: row.selected && row.modelData === "idle"
+                        PluginText {
+                            Layout.preferredWidth: page.s(48)
+                            text: page.tr("after")
+                            font.pixelSize: page.s(12)
+                            color: page.plugin.theme.subtext1
+                        }
                         PluginSlider {
                             id: delay
                             Layout.fillWidth: true
@@ -101,10 +117,16 @@ ColumnLayout {
                             onMoved: function(v) { if (!isDragging) page.rules.save("minutes",Math.round(v)); }
                             onDragFinished: page.rules.save("minutes",Math.round(value))
                         }
-                        PluginText { text: Math.round(delay.value) + " min" }
+                        PluginText { Layout.preferredWidth: page.s(56); horizontalAlignment: Text.AlignRight; text: Math.round(delay.value) + " min" }
                     }
                     RowLayout {
                         visible: row.selected && row.modelData !== "lock"
+                        PluginText {
+                            Layout.preferredWidth: page.s(48)
+                            text: page.tr("limit")
+                            font.pixelSize: page.s(12)
+                            color: page.plugin.theme.subtext1
+                        }
                         PluginSlider {
                             id: cap
                             objectName: row.modelData + "Limit"
@@ -119,7 +141,7 @@ ColumnLayout {
                             onMoved: function(v) { if (!isDragging) page.rules.save(key,Math.round(v)); }
                             onDragFinished: page.rules.save(key,Math.round(value))
                         }
-                        PluginText { text: Math.round(cap.value) + "%" }
+                        PluginText { Layout.preferredWidth: page.s(56); horizontalAlignment: Text.AlignRight; text: Math.round(cap.value) + "%" }
                     }
                 }
             }

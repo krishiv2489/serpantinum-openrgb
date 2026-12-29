@@ -1,6 +1,12 @@
 # Changelog
 
-## 0.7.0 · Development build
+## 0.8.0 · Development build
+
+- Open settings from the bar popup or connection screen. Group startup and appearance preferences and link to lighting rules.
+- Choose HSV on open, reduce popup motion or disable animated previews without stopping the effect.
+- Align brightness and speed controls and label the schedule, idle delay and brightness limits.
+
+## 0.7.0
 
 - Restore the last successful selection, Lights off or a global profile at login and after wake by default. Resume theme sync with current colours and limits. Keep server startup opt-in.
 

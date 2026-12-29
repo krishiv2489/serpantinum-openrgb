@@ -88,6 +88,11 @@ PluginMain {
     }
     readonly property bool autoStart: !!plugin && plugin.setting("autoStart", false) === true
     readonly property bool restoreLast: !!plugin && plugin.setting("restoreLast", true) === true
+    readonly property bool tint: !!plugin && plugin.setting("tint", true) === true
+    readonly property bool preferHsv: !!plugin && plugin.setting("preferHsv", false) === true
+    readonly property bool reduceMotion: !!plugin && plugin.setting("reduceMotion", false) === true
+    readonly property bool livePreview: !!plugin && plugin.setting("livePreview", true) === true
+    readonly property bool previewActive: livePreview && panelOpen && !grouped
     readonly property bool manage: initialized && allowed && autoStart
     property bool localBinary: true
     readonly property bool ownedServer: server.running
@@ -258,7 +263,7 @@ PluginMain {
             if (value === "reconnecting" && root.manage && !root.busy) root.refresh(false);
         }
         onPreview: function(colours) {
-            if (!root.streamConfig || !root.panelOpen) return;
+            if (!root.streamConfig || !root.previewActive) return;
             if (colours.length === 1 && root.threeLights && root.zoneId) {
                 const i = root.ledEntries.findIndex(z => z.id === root.zoneId);
                 const next = (root.device.pixels || []).slice();
@@ -277,14 +282,17 @@ PluginMain {
     function tuneStream() {
         if (!streamConfig) return;
         const config = JSON.parse(streamConfig);
-        config.preview = panelOpen && !grouped;
+        config.preview = previewActive;
         config.speed = speed;
         streamConfig = JSON.stringify(config);
     }
 
+    onPreviewActiveChanged: {
+        if (!previewActive) livePixels = [];
+        Qt.callLater(tuneStream);
+    }
     onPanelOpenChanged: {
-        tuneStream();
-        if (!panelOpen) { livePixels = []; if (!follow && !resumePending) reconnect.stop(); }
+        if (!panelOpen && !follow && !resumePending) reconnect.stop();
     }
 
     function setSpeed(value) {
@@ -435,7 +443,7 @@ PluginMain {
             const colours = modeId === "fade" ? gradient() :
                 usePalette ? palette(role, intensity) : value;
             return ["effect", target, JSON.stringify({target:target, zone:zoneId,
-                colours:colours, kind:modeId, speed:speed, preview:panelOpen && !grouped})];
+                colours:colours, kind:modeId, speed:speed, preview:previewActive})];
         }
         if (modeId === "gradient") return args.concat(["gradient", zoneId, gradient()]);
         if (!modeId && !zoneId) return args;

@@ -139,5 +139,22 @@
   "spectrumShort": "Spectrum",
   "waveShort": "Theme wave",
   "breatheShort": "Breathe",
-  "fadeShort": "Fade"
+  "fadeShort": "Fade",
+  "settings": "Settings",
+  "startup": "Startup and recovery",
+  "restoreShort": "Restore on login and wake",
+  "appearance": "Bar and popup",
+  "livePreview": "Live LED preview",
+  "preferHsv": "Open picker in HSV",
+  "reduceMotion": "Reduce popup motion",
+  "autoStartHint": "Start a local server if needed. Turning this off stops the server started here.",
+  "restoreLastHint": "Remember the last choice, even Lights off. Sync is saved separately.",
+  "tintHint": "Use the synced theme colour in the bar ring.",
+  "livePreviewHint": "Show animated colours on the device map and mouse icon.",
+  "preferHsvHint": "Start with the colour field. RGB sliders remain available.",
+  "reduceMotionHint": "Skip opening and closing animations. Lighting effects keep running.",
+  "after": "After",
+  "limit": "Limit",
+  "nightFrom": "From",
+  "nightUntil": "Until"
 }

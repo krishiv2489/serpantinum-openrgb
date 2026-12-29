@@ -3,7 +3,7 @@
   "api": 1,
   "id": "krishiv.openrgb",
   "name": "@name",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "@description",
   "authors": ["Krishiv"],
   "license": "MIT",
@@ -22,7 +22,10 @@
     "settings": [
       { "key": "autoStart", "type": "switch", "label": "@autoStart", "default": false },
       { "key": "restoreLast", "type": "switch", "label": "@restoreLast", "default": true },
-      { "key": "tint", "type": "switch", "label": "@tint", "default": true }
+      { "key": "tint", "type": "switch", "label": "@tint", "default": true },
+      { "key": "livePreview", "type": "switch", "label": "@livePreview", "default": true },
+      { "key": "preferHsv", "type": "switch", "label": "@preferHsv", "default": false },
+      { "key": "reduceMotion", "type": "switch", "label": "@reduceMotion", "default": false }
     ]
   }
 }

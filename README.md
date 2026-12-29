@@ -25,7 +25,7 @@ Choose a device, tap a colour and turn on **Follow shell theme**. Change your Se
 | Lights off | Black on the current target |
 | Global profile | A saved OpenRGB configuration across devices |
 
-> **Development build 0.7.0** · Serpantinum API 1 · `krishiv.openrgb`
+> **Development build 0.8.0** · Serpantinum API 1 · `krishiv.openrgb`
 > The bridge has protocol tests. Live shell and hardware verification are pending.
 
 ## Install on CachyOS or Arch
@@ -58,6 +58,16 @@ Use a running Serpantinum shell with the plugin CLI. Keep the extracted folder i
 5. In Settings → Bar → General drag **OpenRGB** onto the bar. Click the bar icon. If prompted, turn on **Start OpenRGB automatically** once. Select the mouse before tapping a swatch. **All compatible devices** is the default on first use. Check the device before choosing all devices.
 
 ## Use
+
+### Popup settings
+
+Open the gear beside Refresh, or use the gear on the connection screen while the SDK is offline. Changes save immediately. The same six switches are available under **Settings → Plugins → OpenRGB**.
+
+<img src="docs/settings.png" width="310" alt="Qt settings preview with startup, lighting restore, bar tint and live preview controls">
+
+*Qt layout preview at 150% with substitute controls.*
+
+Scroll down to **Bar and popup** to change the synced ring tint, live LED previews, the initial picker (RGB or HSV) and opening or closing motion. Disabling live preview leaves the hardware animation running. **Lighting rules** stays at the bottom of the page. Open it to adjust battery, idle, night and lock behaviour. Press **Done** to return to settings.
 
 ### Automatic startup
 
