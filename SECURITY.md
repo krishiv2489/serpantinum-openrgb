@@ -1,17 +1,29 @@
-# Security
+# Security and privacy
 
-The plugin runs Python helpers with your desktop account permissions. Review the checkout before linking it. Serpantinum reloads linked code when it changes. Disable the plugin before checking out an untrusted branch.
+## Report a vulnerability
 
-The bridge and animation worker contact the local OpenRGB server on 127.0.0.1 port 6742. Keep that service restricted to trusted clients. Revoke Run programs in Serpantinum to prevent further requests. An active bridge request may still finish. Animation uses a permission-gated Quickshell.Io Process to keep a single local SDK connection open. It receives JSON on stdin and exits on EOF. Revoking exec clears the effect payload and stops the child. No system service is installed.
+Use **Security → Report a vulnerability** on [GitHub](https://github.com/krishiv2489/serpantinum-openrgb/security) if the option is available. Otherwise open a [minimal issue](https://github.com/krishiv2489/serpantinum-openrgb/issues/new) asking for a private contact channel. Keep exploit details, credentials, logs, exported scenes and hardware identifiers out of public reports.
 
-For vulnerabilities, use GitHub private vulnerability reporting if available. Otherwise open a minimal issue requesting a private contact channel. Omit exploit details, secrets, logs and hardware identifiers from public issues.
+In private, include the affected version or commit, the impact and the smallest example that reproduces the problem.
 
-Automatic startup is optional and requires Run programs. The launcher checks Linux process names and the local port, reads the native OpenRGB CLI help and runs the executable located on the desktop PATH as your user. Use a trusted installation. It requests loopback binding explicitly and refuses builds missing the required flags. The plugin does not reconfigure existing servers, elevate privileges, install services or edit startup files. Disabling management stops only the process launched through Quickshell. Other clients connected to that server will lose their connection.
+## Permissions
 
-Optional lighting rules read battery state through the permission-gated Serpantinum system API and idle state through Quickshell's Wayland IdleMonitor. While lock detection and theme sync are both active, the exec permission also runs a fixed loginctl query for the current session's LockedHint. Only the rule preferences are saved. Session state stays in memory.
+Serpantinum plugins run with your desktop account's privileges. Review the source before installing or linking. A linked checkout reloads as files change. Disable it before switching to code you do not trust.
 
-With a saved selection or theme sync and Run programs permission, the plugin uses a fixed gdbus monitor command to listen for wake events on the system login1 manager. It does not request a sleep inhibitor or change power settings. The last manual selection or profile name is stored in plugin settings when restore is enabled.
+| Permission | Purpose | When disabled |
+| --- | --- | --- |
+| **Run programs** (`exec`) | Run the local Python helpers, monitor wake events and optionally start OpenRGB or check the session lock | Stops the plugin's managed processes and prevents new SDK requests. An in-flight command can finish. |
+| **System** (`system`) | Read battery state for the optional dimming rule | Battery dimming is unavailable. Other lighting controls remain usable. |
 
-An idle SDK connection waits for inventory notifications while restoration or theme sync is active. It never scans USB directly. Disabling Run programs stops the listener. Imported scenes are data only. Validation checks device identity, mode, layout and colour count before any write. A scene exported as JSON includes stable hashed device identifiers. Keep it private if the associated setup is sensitive.
+## Processes and connections
 
-The plugin never downloads or executes an installer at runtime. The separate setup.sh command uses pip to install the pinned wheel, verifies its SHA-256 and supports a dependencies-only mode that does not create a link.
+- [bridge.py](bridge.py) and [effects.py](effects.py) connect to the local OpenRGB SDK at `127.0.0.1:6742`. OpenRGB handles USB devices. Keep the server restricted to trusted clients.
+- The animation worker reads JSON through standard input and exits on end of input. A separate idle SDK connection listens for device changes when recovery or theme sync needs it.
+- [Automatic startup](docs/GUIDE.md#automatic-startup) is opt-in. [server.py](server.py) checks the local port, Linux process names and native OpenRGB command options. It requires support for a loopback bind. Use a trusted `openrgb` executable on your desktop's `PATH`. The plugin installs no service and leaves existing servers alone. Disabling management disconnects other clients using the plugin's own server.
+- With saved lighting or sync active, a fixed `gdbus` command monitors login1 wake events. The optional lock rule queries `LockedHint` with `loginctl`. The idle rule uses Quickshell's Wayland idle monitor. Session state stays in memory.
+
+## Stored data and setup
+
+Settings can include device nicknames, a profile name, preferences and lighting records. [Scene exports](docs/GUIDE.md#scenes-and-sharing) contain stable device fingerprints, mode and layout identifiers and colours. Treat them as private. Import validates the data. Applying a scene checks the connected hardware before writing.
+
+The plugin needs no internet connection at runtime. Running [setup.sh](setup.sh) manually uses pip to install a hash-pinned SDK wheel. The `--dependencies-only` option preserves a shell-managed installation. See [removal](docs/SETUP.md#removal) for what stays on disk.
