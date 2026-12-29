@@ -1,9 +1,15 @@
-## What changed and why
+## What changed
+
+<!-- Describe the problem, the change and any related issue. -->
 
 ## Verification
 
-- [ ] Ran the Python suite and checked setup.sh syntax
-- [ ] Described any new permissions, network access or hardware writes
-- [ ] For UI changes, attached light and dark screenshots or explained what remains untested
+<!-- List checks you ran and any checks you skipped. Delete rows that do not apply. -->
 
-List real device checks separately from fixture results.
+- Automated tests and setup checks
+- Live shell or hardware checks, including the affected device and mode
+- Light and dark screenshots for visible changes
+
+## User impact
+
+<!-- Mention any changed defaults, permissions, background processes, hardware writes or migration steps. Omit private paths, screenshots with personal data and raw device IDs. -->

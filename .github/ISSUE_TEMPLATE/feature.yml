@@ -1,0 +1,24 @@
+name: Feature request
+description: Suggest an improvement to the OpenRGB bar plugin
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: use-case
+    attributes:
+      label: What would you like to do?
+      description: Describe the task and where the current controls get in your way.
+    validations:
+      required: true
+  - type: textarea
+    id: behaviour
+    attributes:
+      label: How should it work?
+      description: Give an example of the steps and what should happen to the selected devices.
+    validations:
+      required: true
+  - type: textarea
+    id: hardware
+    attributes:
+      label: Device support
+      description: If relevant, share the model and controls available in OpenRGB. Omit device IDs and serials.
