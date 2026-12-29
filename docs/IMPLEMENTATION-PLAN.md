@@ -21,3 +21,9 @@
 1. Retain the one-shot static bridge and shared animation worker. Add multi-stop gradients and four Direct effects.
 2. Integrate a cancellable editor, colour previews, preset persistence and opt-in role tracking.
 3. Verify endpoints, loop continuity, group routing, constant-output sleep, old presets and single-LED compatibility.
+
+## First public release
+
+1. Capture validated device modes and colours. Keep the previous primary selection for migration.
+2. Add scenes, favourites, reconnect handling and the compact popup. Verify hotplug ordering, identity changes and import boundaries.
+3. Validate and link using Serpantinum core in CI. Publish the checked main commit and submit it to the registry for independent review.

@@ -12,7 +12,7 @@ serpantinum plugin validate .
 
 The Python suite covers inventory, identity and reorder, duplicate and missing devices, malformed colours, partial support, mode changes, profiles and manifest references. Its loopback fixture uses a random port and the actual openrgb-python 0.3.8 client. It checks the whole-device, zone and single-LED payloads and profile request. It does not use real devices. The helper requests protocol 3 to avoid unnecessary server plugin discovery. Newer server versions need to support this protocol.
 
-Development checks completed: 22 Python tests, Qt 6.12.1 QML syntax parsing and offscreen dark and light layout checks. Run `python tests/live_popup.py` with PySide6-Essentials installed to check the real popup and controller against SDK stand-ins. This covers target changes, burst coalescing, permission changes, delayed responses and exit completion. It used a substitute shell context, dropdown, input, glass layer and bar host with sample inventory. Qt reported an inherited enabled property warning in upstream Draggable. The full shell and hardware were unavailable.
+Release checks include 67 Python tests, Qt 6.12.1 QML syntax parsing and offscreen dark and light layout checks. Run `python tests/live_popup.py` with PySide6-Essentials installed to check the real popup and controller against SDK stand-ins. This covers target changes, burst coalescing, permission changes, delayed responses and exit completion. It used a substitute shell context, dropdown, input, glass layer and bar host with sample inventory. Qt reported an inherited enabled property warning in upstream Draggable. The full shell and hardware were unavailable.
 
 ## Live acceptance still required
 
@@ -22,7 +22,7 @@ Development checks completed: 22 Python tests, Qt 6.12.1 QML syntax parsing and 
 4. Enable Follow shell theme on one role, close the popup, change shell themes and restart the shell. Confirm one settled colour is applied per change. Stop and change the theme again. Verify no lighting write.
 5. Disconnect the selected device, reorder devices and refresh. Verify no fallback to all. Test a device with no direct colour control.
 6. Stop and restart the server, then refresh. Check no-device and partial-result messages. Verify a saved profile affects its intended devices and disables sync.
-7. Unlink and verify the bar no longer contains the module. Before publishing replace preview.png with a live capture and follow https://serpantinum.dev/plugins/publishing.
+7. Unlink and verify the bar no longer contains the module. Review the [publishing checklist](https://serpantinum.dev/plugins/publishing) and check the preview against the installed shell.
 
 8. On a single device, verify that the offered hardware effects agree with OpenRGB. Try a mode with its own colours and confirm theme sync is disabled. Return to Solid colour.
 9. In Direct mode set different colours on two regions and confirm the second write leaves the first intact. Test palette updates across a theme change and verify the selection after restarting.
@@ -73,3 +73,13 @@ The automated suite tests a real process replacement using a stand-in CLI, exclu
 2. Scroll and tab through preferences at 100% and 150% scale. Open Lighting rules and return. Check both night labels, idle delay and caps.
 3. With Spectrum playing, disable live preview. Check the mouse keeps animating and the popup stops refreshing its LED colours. Enable preview and verify the speed stays unchanged.
 4. Enable HSV and reduced motion. Check the colour field opens first, RGB remains available and closing the popup completes without a delay.
+
+## 1.0.0 release checks
+
+The package job builds the pinned Serpantinum core and validates and links the repository in an isolated XDG directory. The main dark and light previews use the actual plugin QML and upstream SDK controls with an offscreen Qt host, sample device inventory, theme values and glass disabled. Live compositing, the shell permission prompt, USB hardware and physical suspend remain separate manual checks.
+
+- Star the second device, rename it and confirm the selected identity stays unchanged. Try both bar buttons.
+- Set distinct red, green and blue LEDs. Save a scene. Change each LED independently and apply the saved scene. Check the order after disconnect and login.
+- Export JSON, remove the scene, import and verify no writes until Apply. Test an invalid payload, an unplugged member and a changed layout.
+- Revoke System permission while the battery cap is active. Confirm it stops applying and ordinary lighting still works.
+- Verify installation with `bash setup.sh --dependencies-only` leaves the marketplace installation type unchanged.

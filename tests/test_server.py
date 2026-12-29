@@ -41,9 +41,9 @@ class ServerTests(unittest.TestCase):
                 self.assertTrue(server.occupied())
 
     def test_only_refusal_is_offline(self):
-        with patch.object(socket, "create_connection", side_effect=TimeoutError):
-            with self.assertRaises(TimeoutError):
-                server.occupied()
+        with (patch.object(socket, "create_connection", side_effect=TimeoutError),
+              self.assertRaises(TimeoutError)):
+            server.occupied()
         with patch.object(
             socket, "create_connection", side_effect=ConnectionRefusedError
         ):

@@ -31,3 +31,43 @@ jobs:
             pyside6-qmlformat "$file" > /dev/null
           done
           python tests/live_popup.py
+
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: plugin
+      - uses: actions/checkout@v4
+        with:
+          repository: ilyamiro/serpantinum-core
+          ref: 721e2610345499c935ed5fbc9a2aa9c925bdac3c
+          path: core
+          persist-credentials: false
+      - name: Build Serpantinum's package manager
+        run: cargo build --locked --manifest-path core/Cargo.toml
+      - name: Validate and link in a disposable data directory
+        run: |
+          export XDG_DATA_HOME="$RUNNER_TEMP/data" XDG_STATE_HOME="$RUNNER_TEMP/state" XDG_CONFIG_HOME="$RUNNER_TEMP/config"
+          core/target/debug/serpantinum-core plugins validate "$PWD/plugin"
+          core/target/debug/serpantinum-core plugins link "$PWD/plugin"
+
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [verify, package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Publish the verified 1.0.0 commit once
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(jq -r .version serpantinum-plugin.json)" != "1.0.0" ]; then exit 0; fi
+          if gh release view v1.0.0 >/dev/null 2>&1; then exit 0; fi
+          gh release create v1.0.0 --target "$GITHUB_SHA" --title 'OpenRGB for Serpantinum 1.0.0' --notes-file docs/RELEASE.md

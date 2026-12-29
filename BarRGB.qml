@@ -5,8 +5,10 @@ BarFace {
     id: root
     readonly property var controller: plugin ? plugin.main : null
     readonly property bool following: !!controller && controller.follow !== null && controller.allowed
-    tooltip: following ? plugin.t("following", "Following shell theme") : "OpenRGB"
+    tooltip: plugin ? (following ? plugin.t("following", "Synced") : plugin.t("name", "OpenRGB"))
+        + " · " + plugin.t("quickHint", "Right-click for quick controls") : ""
     onClicked: root.togglePopup("lights")
+    onRightClicked: root.togglePopup("quick")
 
     RgbRing {
         size: root.s(17)

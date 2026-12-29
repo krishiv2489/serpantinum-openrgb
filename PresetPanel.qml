@@ -7,6 +7,7 @@ ColumnLayout {
     required property var plugin
     required property var ctl
     signal back()
+    signal openScenes()
     property string notice: ""
     property int confirmIndex: -1
     function tr(key) { return plugin.t(key, key); }
@@ -22,6 +23,11 @@ ColumnLayout {
             Layout.fillWidth: true
             font.bold: true
             font.pixelSize: panel.plugin.s(16)
+        }
+        PluginButton {
+            objectName: "openScenes"
+            text: panel.tr("scenes")
+            onClicked: panel.openScenes()
         }
     }
     PluginText {

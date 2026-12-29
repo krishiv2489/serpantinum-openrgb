@@ -90,7 +90,7 @@ class FrameTests(unittest.TestCase):
                         self.assertTrue(
                             all(
                                 0 <= channel <= maximum
-                                for channel, maximum in zip(pixel, (255, 128, 128))
+                                for channel, maximum in zip(pixel, (255, 128, 128), strict=True)
                             )
                         )
 
@@ -98,7 +98,7 @@ class FrameTests(unittest.TestCase):
         for kind in ("comet", "ripple"):
             c = prepared(kind=kind, colours="ff0000")
 
-            def brightest(phase):
+            def brightest(phase, c=c):
                 levels = effects.frame(c, phase, 8)
                 return max(range(8), key=levels.__getitem__)
 
@@ -302,6 +302,18 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(len(self.server.connections), 2)
         self.assertIn("reconnecting", self.events)
 
+    def test_large_preview_and_constant_preview_reenable(self):
+        self.data.leds = [u.LEDData(str(i), i) for i in range(48)]
+        self.data.colors = [u.RGBColor(0, 0, 0)] * 48
+        self.data.zones = [u.ZoneData("Strip", u.ZoneType.LINEAR, 48, 48, 48, 0, 0)]
+        self.server.controller = self.data.pack(3)
+        self.send(kind="wave", colours="000000", preview=False)
+        self.until(lambda: len(self.frames()) == 1)
+        self.send(kind="wave", colours="000000", preview=True)
+        self.until(lambda: len(self.samples) == 1)
+        self.assertEqual(self.samples[0], ["#000000"] * 48)
+        self.assertEqual(len(self.frames()), 1)
+
     def test_black_sleeps_until_input(self):
         self.send(kind="breathe", colours="000000")
         self.until(lambda: len(self.frames()) == 1)
@@ -314,7 +326,7 @@ class SessionTests(unittest.TestCase):
         for kind in ("comet", "ripple", "sparkle", "fade"):
             before = len(self.frames())
             self.send(kind=kind)
-            self.until(lambda: len(self.frames()) >= before + 3)
+            self.until(lambda before=before: len(self.frames()) >= before + 3)
         self.assertEqual(len(self.server.connections), 1)
         self.assertEqual(self.events, ["streaming"])
 

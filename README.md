@@ -6,10 +6,10 @@
 
 [Install](#install-on-cachyos-or-arch) · [Controls](#use) · [Testing](docs/TESTING.md) · [Contribute](CONTRIBUTING.md) · [MIT](LICENSE)
 
-<img src="preview.png" width="340" alt="OpenRGB popup with a mouse selected, nine theme colours and intensity at 75%">
-<img src="docs/mixer.png" width="340" alt="RGB mixer with three channel sliders and last-colour recall">
+<img src="preview.png" width="340" alt="OpenRGB in a dark theme with a three-LED mouse running Spectrum">
+<img src="docs/light.png" width="340" alt="The same Spectrum controls with a light theme">
 
-*Qt layout preview with sample inventory and substitute controls.*
+*The live QML popup rendered at 150% scale using Serpantinum controls, sample devices and an offscreen Qt host.*
 
 </div>
 
@@ -17,6 +17,9 @@ Choose a device, tap a colour and turn on **Follow shell theme**. Change your Se
 
 | Control | What it changes |
 | --- | --- |
+| Right-click the bar icon | Compact controls for the current target |
+| Gear | Nickname and favourite for the current device, startup, appearance and rules |
+| Save icon → Scenes | Capture, import or apply a multi-device lighting layout |
 | Swatch or complete hex code | Live colour on the selected device or group |
 | Colour wheel | RGB sliders, HSV pad and last custom colour recall |
 | Mode | Native lighting, solid colour or a shell effect |
@@ -25,12 +28,31 @@ Choose a device, tap a colour and turn on **Follow shell theme**. Change your Se
 | Lights off | Black on the current target |
 | Global profile | A saved OpenRGB configuration across devices |
 
-> **Development build 0.8.0** · Serpantinum API 1 · `krishiv.openrgb`
-> The bridge has protocol tests. Live shell and hardware verification are pending.
+> **Version 1.0.0** · Serpantinum API 1 · `krishiv.openrgb`
+> [Release notes](docs/RELEASE.md) · [What we tested](docs/TESTING.md)
 
 ## Install on CachyOS or Arch
 
-Use a running Serpantinum shell with the plugin CLI. Keep the extracted folder in a permanent location. A local link watches it for changes.
+Use a running Serpantinum shell, Python 3.11 or newer and a local OpenRGB installation. Choose **one** installation method. Existing linked users can pull the update in their checkout and keep their settings.
+
+### Marketplace or GitHub installation
+
+Install OpenRGB, Python and pip as shown below. If the marketplace entry is available, use it. Otherwise install from GitHub after reviewing the source.
+
+~~~sh
+serpantinum plugin install krishiv2489/serpantinum-openrgb
+~~~
+
+Install the pinned SDK dependency once if the system Python cannot import it. The default plugin directory is shown below. If you changed XDG_DATA_HOME, use the directory in `serpantinum plugin info krishiv.openrgb`.
+
+~~~sh
+cd "${XDG_DATA_HOME:-$HOME/.local/share}/serpantinum/plugins/krishiv.openrgb"
+bash setup.sh --dependencies-only
+~~~
+
+This command leaves the installed plugin under shell management. Review the script before running it. Then follow steps 4 and 5 below.
+
+### Link a development checkout
 
 1. Install dependencies on an up-to-date system.
 
@@ -53,7 +75,7 @@ Use a running Serpantinum shell with the plugin CLI. Keep the extracted folder i
 
    Read setup.sh first. It validates the manifest with your installed shell, installs the pinned Python dependency in a private target folder, runs a read-only scan and links the source. It never starts services or grants itself permission. The scan can display device and profile names. A ready response means the SDK connection works. An offline response is expected before first launch. Linking can still finish.
 
-4. In Settings → Plugins enable OpenRGB and grant **Run programs**. This permission runs python3 in isolated mode with the bundled `bridge.py` and, during animations, `effects.py`. With your consent, `server.py` starts the native OpenRGB executable. The client connects only to 127.0.0.1. No internet connection is needed at runtime.
+4. In Settings → Plugins enable OpenRGB and grant **Run programs**. The optional **System** permission enables the battery rule. If you decline it, other lighting controls still work. This permission runs python3 in isolated mode with the bundled `bridge.py` and, during animations, `effects.py`. With your consent, `server.py` starts the native OpenRGB executable. The SDK connects only to 127.0.0.1. A saved target enables an idle SDK listener for device changes. See [Security](SECURITY.md) for wake and lock commands. No internet connection is needed at runtime.
 
 5. In Settings → Bar → General drag **OpenRGB** onto the bar. Click the bar icon. If prompted, turn on **Start OpenRGB automatically** once. Select the mouse before tapping a swatch. **All compatible devices** is the default on first use. Check the device before choosing all devices.
 
@@ -61,11 +83,13 @@ Use a running Serpantinum shell with the plugin CLI. Keep the extracted folder i
 
 ### Popup settings
 
+Select one device and open the gear to give it a nickname or star it. Press **Save**. Favourites appear first after the all-devices option. Clear the name to use the SDK name again.
+
 Open the gear beside Refresh, or use the gear on the connection screen while the SDK is offline. Changes save immediately. The same six switches are available under **Settings → Plugins → OpenRGB**.
 
 <img src="docs/settings.png" width="310" alt="Qt settings preview with startup, lighting restore, bar tint and live preview controls">
 
-*Qt layout preview at 150% with substitute controls.*
+*Settings at 150% in the offscreen Qt host.*
 
 Scroll down to **Bar and popup** to change the synced ring tint, live LED previews, the initial picker (RGB or HSV) and opening or closing motion. Disabling live preview leaves the hardware animation running. **Lighting rules** stays at the bottom of the page. Open it to adjust battery, idle, night and lock behaviour. Press **Done** to return to settings.
 
@@ -76,7 +100,7 @@ Scroll down to **Bar and popup** to change the synced ring tint, live LED previe
 Open **Settings → Plugins → OpenRGB**. Lighting restore defaults to on. Automatic server startup requires your permission.
 
 - **Start OpenRGB automatically** checks the SDK when the plugin loads, even with the popup closed. A working server is reused. If no server answers and no OpenRGB process is detected, the plugin starts a background server on `127.0.0.1:6742`. Turning the switch off, revoking Run programs or unloading the plugin stops its own server. Other clients using that managed server will disconnect.
-- **Restore lighting at login and wake** remembers the last successful manual selection, including its device or group, region, mode, brightness, speed and gradient stops. Lights off stays off. A global profile is recalled by its unique name. **All compatible devices** applies to the compatible devices present at restore time. This saves one selection. For a complete multi-device layout, save an OpenRGB profile and load it from the plugin.
+- **Restore lighting at login and wake** remembers the last successful manual selection, including its device or group, region, mode, brightness, speed and gradient stops. Lights off stays off. A global profile is recalled by its unique name. **All compatible devices** applies to the compatible devices present at restore time. The plugin also keeps the last reported mode and colours for up to 16 individually edited controllers. It can restore independent LED colours when a device returns. Only one software effect or theme target runs at a time. Loading a global profile supersedes older manual records.
 - **Follow shell theme** takes priority and uses the current shell colours and lighting rules. It has its own saved setting. Turn off both follow and restore to disable automatic lighting writes.
 
 After updating, check the restore switch and apply your preferred lighting once. An existing synced theme is already saved. Close the popup and suspend or restart. The plugin waits for your desktop, the SDK and the selected hardware. A missing device or group member never falls back to all devices. The plugin cannot control firmware lighting before login or while the computer is powered down. On Linux it listens for login1 wake events with `gdbus`. If the monitor cannot run, a desktop timer can detect longer sleeps.
@@ -93,14 +117,14 @@ Choose a device, zone or group, turn on **Follow shell theme**, then open **Rule
 
 | Rule | Initial setting when enabled |
 | --- | --- |
-| On battery | Cap brightness at 60% while UPower reports battery power |
+| On battery | Cap brightness at 60% while Serpantinum reports battery discharge |
 | Night mode | Warm colours and cap brightness at 35% from 22:00 to 07:00 local time |
 | When idle | Cap brightness at 10% after five minutes of Wayland idle time |
 | Lights off when locked | Send black while the login session reports a lock |
 
 Adjust the limits, night hours and idle delay in the panel. The lowest applicable limit wins. The brightness slider keeps your original setting, and the label shows the active limit or lower requested level. Night mode reduces green and blue in the output, including fixed gradient stops. Turning off sync during an adjustment restores the requested output. Manual colours and global profiles end sync.
 
-Lock detection checks `loginctl show-session auto --property=LockedHint --value` every ten seconds while enabled and synced. Your locker must update this hint. If the command fails, the plugin retains the last known lock state and retries after a minute. Idle detection requires Quickshell's Wayland IdleMonitor. Battery detection requires Quickshell's UPower integration.
+Lock detection checks `loginctl show-session auto --property=LockedHint --value` every ten seconds while enabled and synced. Your locker must update this hint. If the command fails, the plugin retains the last known lock state and retries after a minute. Idle detection requires Quickshell's Wayland IdleMonitor. Battery dimming requires System permission and battery information from Serpantinum.
 
 ### Device maps
 
@@ -176,6 +200,15 @@ A two-LED device displays only the endpoints of a static gradient. Use Colour fa
 
 Use the save icon to store up to 12 named selections locally. A preset remembers the device or group, region, mode, colour, brightness, speed and theme follow setting. Select the same target before applying it. Saving under an existing name replaces it. Press delete and then the check mark to confirm removal. A preset saves one selection. Use an OpenRGB profile for a complete multi-device layout.
 
+### Scenes and sharing
+
+<img src="docs/scenes.png" width="280" alt="Saved scene with apply, export and delete actions">
+
+1. Set the lights on each device. Open the save icon and choose **Scenes**. Refresh to read the current SDK values. The count shows how many compatible controllers the plugin can capture. Select a primary mouse first if OpenRGB exposes the same hardware twice.
+2. Enter a name and save. Up to 12 scenes can each hold 1–16 controllers, with up to 512 reported LED colours per device. Saving under an existing name replaces that scene. A scene captures modes and reported colours. It cannot capture a moving effect's timing or a complete OpenRGB profile.
+3. Select the saved name to apply. This ends theme sync. All saved devices must be present, unambiguous and have matching modes and LED layouts. Hardware can fail partway through an operation. The popup reports partial success.
+4. The copy icon displays JSON. Select that text and use Ctrl+C. To import, paste into the JSON field and choose **Import**. Import does not apply lighting. Use a new name and only share with trusted people. JSON contains stable device fingerprints and works with matching hardware. There is no automatic clipboard access.
+
 ### Colour mixer
 
 Click the rainbow circle at the end of the swatches. Adjust red, green and blue independently or switch to **HSV** and drag on the colour field. The shuffle button beside the hex input picks a random colour. Release a slider to send your mix at the current brightness. **Last colour** recalls the custom value saved before you opened the mixer. **Done** returns to the swatches. A custom colour leaves palette mode and stops theme sync.
@@ -188,8 +221,17 @@ Click the rainbow circle at the end of the swatches. Adjust red, green and blue 
 - Enter six hex digits with an optional # for a custom colour. A complete code exits sync. Enabling sync from a custom colour selects mauve.
 - Lights off sends black and stops sync. Hardware status LEDs may remain on. Tap a swatch to restore colour.
 - Choosing a saved global profile immediately stops sync and affects all devices. This menu appears only if OpenRGB reports profiles.
-- Refresh after hotplug, server restart or a failed sync. Refresh retries active sync. Merely opening the popup requests inventory. It does not start a new sync.
+- With restore or sync enabled, the plugin listens for SDK device-list changes. Use Refresh if OpenRGB misses a hotplug or a sync fails. Refresh retries active sync. Merely opening the popup requests inventory. It does not start a new sync.
 - Only one target or the whole compatible group can follow the theme at once. An active effect can be replaced by Direct or Static. A driver without supported colour control can still participate through an OpenRGB profile. A sent result confirms a software request only.
+
+### Keyboard shortcuts
+
+Bind one of these commands in your compositor to toggle the full editor or compact controls. They use the running shell.
+
+~~~sh
+serpantinum plugin popup krishiv.openrgb lights toggle
+serpantinum plugin popup krishiv.openrgb quick toggle
+~~~
 
 ## Diagnostics and removal
 
@@ -200,7 +242,7 @@ serpantinum plugin logs krishiv.openrgb
 serpantinum plugin popup krishiv.openrgb lights open
 ~~~
 
-If the client is missing, rerun the pip line from setup.sh with its deps assignment. For missing hardware check OpenRGB detection, device permissions and other lighting software. If the server is slow, a one-shot bridge request expires after 15 seconds. A partial result shows the number sent out of the number selected. Reconnect one device at a time to isolate a failed driver.
+If the client is missing, run `bash setup.sh --dependencies-only` in the plugin directory. For missing hardware check OpenRGB detection, device permissions and other lighting software. If the server is slow, a one-shot bridge request expires after 15 seconds. A partial result shows the number sent out of the number selected. Reconnect one device at a time to isolate a failed driver.
 
 To remove, stop sync and run the following command. This forgets linked settings. The source folder and the dedicated dependency directory at ~/.local/share/krishiv.openrgb/python remain available for manual removal.
 
@@ -208,4 +250,4 @@ To remove, stop sync and run the following command. This forgets linked settings
 serpantinum plugin unlink krishiv.openrgb
 ~~~
 
-See [requirements](docs/PRD.md), [technical design](docs/TRD.md), [implementation plan](docs/IMPLEMENTATION-PLAN.md) and [verification](docs/TESTING.md). Independent community project. No marketplace submission or upstream endorsement.
+See [requirements](docs/PRD.md), [technical design](docs/TRD.md), [implementation plan](docs/IMPLEMENTATION-PLAN.md) and [verification](docs/TESTING.md). Independent community project. OpenRGB and Serpantinum are separate upstream projects.

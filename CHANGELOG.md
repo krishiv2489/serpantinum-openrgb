@@ -1,6 +1,14 @@
 # Changelog
 
-## 0.8.0 · Development build
+## 1.0.0
+
+- Add named multi-device scenes with JSON export, validated import and exact LED layouts.
+- Remember individual controllers, detect SDK inventory changes, and restore supported devices on reconnect.
+- Star and rename devices. Right-click for compact lighting controls. Preview up to 512 LEDs.
+- Gate the optional battery rule on Serpantinum System permission. Existing users can leave it off.
+- Validate and link against Serpantinum core in CI. Verify the pinned Python wheel during setup.
+
+## 0.8.0
 
 - Open settings from the bar popup or connection screen. Group startup and appearance preferences and link to lighting rules.
 - Choose HSV on open, reduce popup motion or disable animated previews without stopping the effect.

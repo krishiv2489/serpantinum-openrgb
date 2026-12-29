@@ -45,6 +45,64 @@ ColumnLayout {
             id: content
             width: scroll.width - page.s(7)
             spacing: page.s(14)
+            ColumnLayout {
+                id: deviceRow
+                visible: !!page.ctl.device
+                Layout.fillWidth: true
+                spacing: page.s(6)
+                readonly property var current: page.ctl.device
+                property bool star: false
+                function reload() {
+                    const item = current && page.ctl.library.names.find(n => n.id === current.id);
+                    nickname.text = item ? item.name : "";
+                    star = !!item && item.star === true;
+                }
+                Component.onCompleted: reload()
+                onCurrentChanged: if (nickname) reload()
+                PluginText {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    elide: Text.ElideRight
+                    textFormat: Text.PlainText
+                    text: deviceRow.current ? deviceRow.current.name : ""
+                    color: page.theme.mauve
+                    font.pixelSize: page.s(12)
+                    font.bold: true
+                }
+                RowLayout {
+                    PluginInput {
+                        id: nickname
+                        objectName: "deviceName"
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        placeholderText: page.tr("nickname")
+                        onTextEdited: deviceNotice.text = ""
+                    }
+                    PluginIconButton {
+                        objectName: "favouriteDevice"
+                        icon: deviceRow.star ? "󰓎" : "󰓒"
+                        Accessible.name: page.tr("favourite")
+                        onClicked: {
+                            deviceRow.star = !deviceRow.star;
+                            deviceNotice.text = "";
+                        }
+                    }
+                    PluginButton {
+                        objectName: "saveDevice"
+                        text: page.tr("save")
+                        onClicked: deviceNotice.text = page.tr(
+                            page.ctl.renameDevice(nickname.text, deviceRow.star) ? "saved" : "nicknameError")
+                    }
+                }
+                PluginText {
+                    id: deviceNotice
+                    visible: !!text
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    font.pixelSize: page.s(11)
+                    color: page.theme.subtext1
+                }
+            }
             Repeater {
                 model: page.sections
                 delegate: ColumnLayout {

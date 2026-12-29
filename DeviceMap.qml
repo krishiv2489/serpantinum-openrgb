@@ -84,7 +84,7 @@ ColumnLayout {
         PluginText {
             Layout.fillWidth: true
             Layout.minimumWidth: 0
-            text: page.device.name || ""
+            text: page.device.id ? page.ctl.library.nameOf(page.device) : ""
             textFormat: Text.PlainText
             font.bold: true
             elide: Text.ElideRight
@@ -191,7 +191,7 @@ ColumnLayout {
                     anchors.fill: parent
                     anchors.margins: page.s(1)
                     radius: page.kind === "keyboard" ? page.s(3) : width/2
-                    color: (pad.entry.led && (page.ctl.threeLights ? page.ctl.pixels : (page.device.pixels || []))[pad.modelData.n]) || page.theme.surface2
+                    color: (pad.entry.led && page.ctl.pixels[pad.modelData.n]) || page.theme.surface2
                     border.width: pad.picked || pad.activeFocus || hover.hovered ? page.s(2) : 1
                     border.color: pad.picked ? (color.hslLightness>.5 ? "black" : "white") :
                         pad.activeFocus || hover.hovered ? page.theme.text : page.theme.surface1

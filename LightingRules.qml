@@ -22,10 +22,11 @@ Item {
     property bool checking: false
     property int generation: 0
     readonly property bool checkLock: tracking && lock
-    readonly property bool discharging: power.item ? power.item.discharging : false
+    readonly property bool discharging: power.discharging
     readonly property bool inactive: activity.status === Loader.Ready && !!activity.item && activity.item.idle
     readonly property bool nighttime: tracking && night && inWindow(hour, start, end)
-    readonly property bool unavailable: lockUnavailable || (battery && power.status === Loader.Error)
+    readonly property bool needsSystem: battery && !power.permitted
+    readonly property bool unavailable: lockUnavailable || (battery && tracking && !power.source)
         || (idle && activity.status === Loader.Error)
     readonly property int limit: !tracking ? 100 : checkLock && locked ? 0 : Math.min(
         discharging ? batteryLimit : 100,
@@ -55,10 +56,10 @@ Item {
         return from !== until && (now >= from || now < until);
     }
 
-    Loader {
+    BatterySource {
         id: power
-        active: rules.tracking && rules.battery
-        source: "BatterySource.qml"
+        tracking: rules.tracking && rules.battery
+        plugin: rules.plugin
     }
     Loader {
         id: activity
