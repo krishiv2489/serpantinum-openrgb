@@ -4,7 +4,9 @@ import json
 from pathlib import Path
 import re
 import shutil
+import select
 import signal
+import socket
 import sys
 
 
@@ -43,9 +45,87 @@ def modes(device):
         }
 
 
+def layout_id(device):
+    # LED names and zone boundaries can change even with an unchanged serial.
+    labels = [getattr(led, "name", "") for led in device.leds]
+    boundaries = [(zone.name, len(zone.leds)) for zone in getattr(device, "zones", ())]
+    return hashlib.sha256(json.dumps([labels, boundaries]).encode()).hexdigest()
+
+
+def capture(device):
+    """Only capture modes the SDK can reproduce from their reported colours."""
+    active = device.active_mode
+    if not 0 <= active < len(device.modes):
+        return None
+    option = list(modes(device))[active]
+    if option["perLed"]:
+        colors = getattr(device, "colors", None)
+        if not colors or not 1 <= len(colors) == len(device.leds) <= 512:
+            return None
+    elif option["colour"]:
+        colors = getattr(device.modes[active], "colors", None)
+        if not colors or not all(hasattr(c, "red") for c in colors) or len(colors) > 512:
+            return None
+    else:
+        colors = []
+    return {"id": identity(device), "layout": layout_id(device), "mode": option["id"],
+            "rgb": "".join(f"{c.red:02x}{c.green:02x}{c.blue:02x}" for c in colors)}
+
+
+def apply_scene(client, raw):
+    """Validate the entire scene before changing a mode. No positional fallback."""
+    from openrgb.utils import RGBColor
+    if not isinstance(raw, str) or len(raw) > 60000:
+        return {"status": "invalid"}
+    try:
+        rows = json.loads(raw)
+    except (ValueError, RecursionError):
+        return {"status": "invalid"}
+    if not isinstance(rows, list) or not 1 <= len(rows) <= 16:
+        return {"status": "invalid"}
+    plan = []
+    for row in rows:
+        if (not isinstance(row, dict) or set(row) != {"id", "layout", "mode", "rgb"}
+                or not all(isinstance(v, str) for v in row.values())
+                or not re.fullmatch("[a-f0-9]{64}", row["id"])
+                or not re.fullmatch("(?:[a-f0-9A-F]{6}){0,512}", row["rgb"])):
+            return {"status": "invalid"}
+        matches = [d for d in client.devices if identity(d) == row["id"]]
+        if len(matches) != 1:
+            return {"status": "ambiguous" if matches else "missing"}
+        device = matches[0]
+        options = list(modes(device))
+        index = next((i for i, m in enumerate(options) if m["id"] == row["mode"]), None)
+        if index is None or layout_id(device) != row["layout"]:
+            return {"status": "stale"}
+        selected = options[index]
+        expected = (len(device.leds) if selected["perLed"] else
+                    len(device.modes[index].colors) if selected["colour"] else 0)
+        if expected * 6 != len(row["rgb"]) or (selected["colour"] and not expected):
+            return {"status": "stale"}
+        rgb = bytes.fromhex(row["rgb"])
+        plan.append((device, index, [RGBColor(*rgb[i:i+3]) for i in range(0, len(rgb), 3)]))
+    if len(list(group_devices([item[0] for item in plan], ""))) != len(plan):
+        return {"status": "ambiguous"}
+    sent = 0
+    for (device, index, colors), row in zip(plan, rows, strict=True):
+        try:
+            if (not select_mode(device, index) or identity(device) != row["id"]
+                    or layout_id(device) != row["layout"]):
+                break
+            if colors:
+                device.set_colors(colors)
+            sent += 1
+        except Exception:
+            break
+    status = "sent" if sent == len(plan) else "partial" if sent else "failed"
+    return {"status": status, "sent": sent, "total": len(plan)}
+
+
 def snapshot(device):
     active = device.active_mode
     return {
+        "record": capture(device),
         "active": device.modes[active].name if 0 <= active < len(device.modes) else "",
         "pixels": [f"#{c.red:02x}{c.green:02x}{c.blue:02x}"
                    for c in (getattr(device, "colors", None) or [])[:512]],
@@ -76,9 +156,9 @@ def layout_kind(device):
     kinds = {0:"board", 1:"ram", 2:"gpu", 3:"fan", 4:"strip", 5:"keyboard",
              6:"mouse", 7:"mousepad", 8:"headset", 18:"keyboard"}
     kind = kinds.get(int(device.type), "generic")
-    if device.type in (DeviceType.ACCESSORY, DeviceType.UNKNOWN, DeviceType.CASE):
-        if re.search(r"\bfans?\b", device.name, re.I):
-            return "fan"
+    if (device.type in (DeviceType.ACCESSORY, DeviceType.UNKNOWN, DeviceType.CASE)
+            and re.search(r"\bfans?\b", device.name, re.I)):
+        return "fan"
     return kind
 
 
@@ -95,6 +175,8 @@ def matrix_layout(device):
             continue
         ids = [getattr(led, "id", i) for i, led in enumerate(zone.leds)]
         if any(type(i) is not int or not 0 <= i < len(device.leds) for i in ids):
+            continue
+        if len(set(ids)) != len(ids):
             continue
         if sorted(indices) == list(range(len(ids))):
             return [[ids[n] if n is not None else None for n in row] for row in grid]
@@ -129,11 +211,13 @@ def describe(device):
     options = list(modes(device))
     kind = layout_kind(device)
     return {
-        "kind": kind, "matrix": matrix_layout(device) if kind == "keyboard" else [],
+        "layout": layout_id(device), "kind": kind, "matrix": matrix_layout(device) if kind == "keyboard" else [],
         **snapshot(device), "mouse": is_mouse(device),
         "id": identity(device), "name": device.name, "modes": options, "ledCount": len(device.leds),
         "zones": [{"id": token, "name": label, "count": len(getattr(part, "leds", [part])),
-                   "led": token.startswith("led-")}
+                   "led": token.startswith("led-"),
+                   "indices": [led.id for led in getattr(part, "leds", [])[:512]
+                               if hasattr(led, "id") and 0 <= led.id < 512]}
                   for token, part, label in regions(device)]
                  if any(m["perLed"] for m in options) else [],
     }
@@ -154,16 +238,24 @@ def supports(device, mode):
             and mode.colors is not None and bool(mode.colors_max))
 
 
+def select_mode(device, index):
+    if index == device.active_mode:
+        return True
+    device.set_mode(index)
+    # The pinned SDK may optimistically set active_mode after a mode timeout.
+    if hasattr(device, "update"):
+        device.update()
+    return device.active_mode == index
+
+
 def paint(device, color):
     # set_color alone can silently do nothing on automatic effects.
     for name in ("direct", "static"):
         match = next((i for i, m in enumerate(device.modes)
                       if m.name.casefold() == name and supports(device, m)), None)
         if match is not None:
-            if device.active_mode != match:
-                device.set_mode(match)
-                if device.active_mode != match:
-                    return False
+            if not select_mode(device, match):
+                return False
             break
     if not 0 <= device.active_mode < len(device.modes):
         return False
@@ -186,7 +278,7 @@ def ramp_colors(stops, count):
         segment, weight = divmod(i * (len(stops) - 1), span)
         a, b = stops[segment], stops[min(segment + 1, len(stops) - 1)]
         colors.append(RGBColor(*(round(x + (y - x) * weight / span)
-                                 for x, y in zip((a.red, a.green, a.blue), (b.red, b.green, b.blue)))))
+                                 for x, y in zip((a.red, a.green, a.blue), (b.red, b.green, b.blue), strict=True))))
     return colors
 
 
@@ -222,9 +314,12 @@ def scoped(device, color, mode_id, zone_id, palette):
     if palette and not getattr(region, "leds", None):
         return "unsupported"
     if index != device.active_mode:
-        device.set_mode(index)
-        if device.active_mode != index:
+        if not select_mode(device, index):
             return "failed"
+        if zone_id:
+            region = next((part for token, part, _ in regions(device) if token == zone_id), None)
+            if region is None:
+                return "stale"
     if not mode["colour"]:
         return "native"
     if palette:
@@ -239,6 +334,8 @@ def scoped(device, color, mode_id, zone_id, palette):
 
 def execute(client, args):
     from openrgb.utils import RGBColor
+    if len(args) == 2 and args[0] == "scene":
+        return apply_scene(client, args[1])
     if args == ["scan"]:
         return dict(status="ready", **inventory(client))
     if len(args) == 2 and args[0] == "profile":
@@ -308,6 +405,15 @@ def execute(client, args):
     return result
 
 
+def wait_for_inventory(sock):
+    """An idle SDK client expects only list changes or a disconnected peer."""
+    select.select([sock], [], [])
+    try:
+        return "changed" if sock.recv(1, socket.MSG_PEEK) else "disconnected"
+    except OSError:
+        return "disconnected"
+
+
 def main(args):
     packages = Path.home() / ".local/share/krishiv.openrgb/python"
     if packages.is_dir():
@@ -319,6 +425,11 @@ def main(args):
     try:
         client = OpenRGBClient("127.0.0.1", 6742, "Serpantinum", protocol_version=3)
         try:
+            if args == ["watch"]:
+                # The idle SDK connection has no outstanding requests. A readable
+                # socket signals a topology change or EOF. Rescan on a new client.
+                signal.alarm(0)
+                return {"status": wait_for_inventory(client.comms.sock)}
             return execute(client, args)
         finally:
             client.disconnect()

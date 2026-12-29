@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from contextlib import suppress
 import json
 import math
 import os
 from pathlib import Path
 import re
 import select
+import signal
 import sys
 import time
 
@@ -57,7 +59,7 @@ def sample(palette, position):
     x = (position % 1) * len(palette)
     i = int(x)
     a, b = palette[i % len(palette)], palette[(i + 1) % len(palette)]
-    return tuple(round(l + (r - l) * (x - i)) for l, r in zip(a, b))
+    return tuple(round(l + (r - l) * (x - i)) for l, r in zip(a, b, strict=True))
 
 
 def frame(config, phase, count):
@@ -204,10 +206,8 @@ def run(stream, connect, emit, preview=None):
     def close():
         nonlocal client, output
         if client:
-            try:
+            with suppress(Exception):
                 client.disconnect()
-            except Exception:
-                pass
         client = output = None
 
     try:
@@ -221,6 +221,7 @@ def run(stream, connect, emit, preview=None):
                 else max(0, deadline - time.monotonic())
             )
             ready = select.select(watch, [], [], wait)[0]
+            preview_requested = False
             if stream in ready:
                 chunk = os.read(stream.fileno(), 16384)
                 if not chunk:
@@ -239,6 +240,7 @@ def run(stream, connect, emit, preview=None):
                     close()
                 if not config or config["kind"] != new["kind"]:
                     phase = 0
+                preview_requested = new.get("preview") and not (config and config.get("preview"))
                 config = new
                 previous = time.monotonic()
                 deadline = previous
@@ -265,9 +267,9 @@ def run(stream, connect, emit, preview=None):
                 changed = False
                 for channel in output:
                     changed |= channel.draw(config, phase)
-                if changed and preview and config.get("preview") and now >= preview_at:
+                if preview and config.get("preview") and (preview_requested or (changed and now >= preview_at)):
                     preview_at = now + 0.1
-                    preview(["#%02x%02x%02x" % rgb for rgb in output[0].last[:3]])
+                    preview([f"#{rgb[0]:02x}{rgb[1]:02x}{rgb[2]:02x}" for rgb in output[0].last[:512]])
                 report("streaming")
                 backoff = 1
                 # Constant colours sleep until input or an SDK event.
@@ -286,14 +288,20 @@ if __name__ == "__main__":
     def notify(status):
         print(json.dumps({"status": status}), flush=True)
 
+    def connect():
+        # Guard the SDK handshake, including a server that closes mid-packet.
+        signal.alarm(15)
+        try:
+            return OpenRGBClient("127.0.0.1", 6742, "Serpantinum FX", protocol_version=3)
+        finally:
+            signal.alarm(0)
+
     try:
         from openrgb import OpenRGBClient
 
         run(
             sys.stdin.buffer,
-            lambda: OpenRGBClient(
-                "127.0.0.1", 6742, "Serpantinum FX", protocol_version=3
-            ),
+            connect,
             notify,
             lambda pixels: print(json.dumps({"pixels": pixels}), flush=True),
         )

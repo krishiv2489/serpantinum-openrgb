@@ -29,7 +29,7 @@ ColumnLayout {
         color: page.rules.unavailable ? page.plugin.theme.red : page.plugin.theme.subtext1
         font.pixelSize: page.s(12)
         wrapMode: Text.Wrap
-        text: page.tr(page.rules.unavailable ? "sensorError" : page.rules.tracking ? "rulesHint" : "enableSync")
+        text: page.tr(page.rules.needsSystem ? "needsSystem" : page.rules.unavailable ? "sensorError" : page.rules.tracking ? "rulesHint" : "enableSync")
     }
     Flickable {
         id: scroll

@@ -9,6 +9,27 @@ PluginMain {
     readonly property var roles: ["mauve", "pink", "red", "peach", "yellow", "green", "teal", "sapphire", "blue"]
     property var devices: []
     property var profiles: []
+    readonly property alias library: storage
+    LightingStore { id: storage; plugin: root.plugin }
+    readonly property var orderedDevices: devices.slice().sort((a,b) =>
+        Number(storage.favourite(b.id)) - Number(storage.favourite(a.id)))
+    readonly property var sceneRecords: devices.filter(d => uniqueDevice(d.id) &&
+        storage.validRecord(d.record) && (!groupMouse || !d.mouse || d.id === groupMouse)).map(d => d.record)
+    function loadScene(records) {
+        if (!allowed || busy || !storage.validScene(records)) return false;
+        if (!records.every(row => uniqueDevice(row.id))) {
+            status = "missing";
+            return false;
+        }
+        stop();
+        haltStream();
+        modeId = zoneId = "";
+        request(["scene", JSON.stringify(records)]);
+        return true;
+    }
+    function renameDevice(text, star) {
+        return !!device && storage.rename(device.id, text, star);
+    }
     property string target: ""
     property string role: "mauve"
     property int intensity: 100
@@ -64,6 +85,8 @@ PluginMain {
         const kept = groups.filter(g => g.id !== previous);
         if (kept.length >= 12 || kept.some(g => g.id === key || g.name.toLowerCase() === label.toLowerCase()))
             return false;
+        if (previous && previous !== key && savedLighting && savedLighting.target === previous)
+            plugin.setSetting("lastLighting", null);
         if (previous && previous === target && previous !== key) {
             stop();
             haltStream();
@@ -104,7 +127,63 @@ PluginMain {
     property bool resumePending: false
 
     readonly property var savedLighting: restoreLast ? plugin.setting("lastLighting", null) : null
-    readonly property bool watchWake: initialized && allowed && (!!follow || !!savedLighting)
+    readonly property bool hasHistory: restoreLast && storage.history.length > 0
+    readonly property bool watchWake: initialized && allowed && (!!follow || !!savedLighting || hasHistory)
+    property bool restoreDevices: false
+    property bool sdkAvailable: false
+    property var priorDevices: null
+    // A blocking SDK read costs no polling or extra lighting writes. Restart
+    // the listener only after a successful rescan, never after an exec error.
+    Process {
+        id: inventoryMonitor
+        command: ["python3", "-I", root.plugin ? root.plugin.path + "/bridge.py" : "", "watch"]
+        running: root.watchWake && root.sdkAvailable
+        stdout: SplitParser {
+            onRead: function(line) {
+                if (!root.watchWake) return;
+                try {
+                    const event = JSON.parse(line);
+                    if (["changed","disconnected","offline"].includes(event.status))
+                        root.devicesChangedOnServer(event.status === "changed");
+                } catch (_) {}
+            }
+        }
+    }
+    function devicesChangedOnServer(listChanged) {
+        if (!watchWake) return;
+        priorDevices = listChanged && !wakeDelay.running ? devices.map(d => d.id) : null;
+        sdkAvailable = false;
+        if (!wakeDelay.running) topologyDelay.restart();
+    }
+    Timer {
+        id: topologyDelay
+        interval: 650
+        onTriggered: {
+            if (!root.watchWake) return;
+            if (root.busy || root.wanted) { restart(); return; }
+            root.restoreDevices = root.hasHistory;
+            if (!root.streamConfig && root.savedLighting && !root.follow &&
+                    root.savedLighting.target === root.target) root.resumePending = true;
+            root.refresh(!!root.follow);
+        }
+    }
+    function restoreRecords(previous) {
+        restoreDevices = false;
+        if (!allowed || !hasHistory || wanted) return false;
+        const primary = follow || savedLighting;
+        const rows = storage.history.filter(row => {
+            if (!storage.validRecord(row) || !uniqueDevice(row.id) || (previous && previous.includes(row.id))) return false;
+            if (primary && (primary.profile || primary.target === "all")) return false;
+            if (primary && primary.target === row.id && !primary.zone && primary.target === target) return false;
+            if (primary && primary.target && primary.target.startsWith("group:") &&
+                    primary.target.slice(6).split(",").includes(row.id)) return false;
+            const connected = devices.find(d => d.id === row.id);
+            return connected.layout === row.layout && connected.modes.some(m => m.id === row.mode);
+        });
+        if (!rows.length) return false;
+        request(["recover", JSON.stringify(rows)]);
+        return true;
+    }
     property int replayGeneration: -1
 
     // login1 sends true before suspend and false after resume. Wait for USB
@@ -140,7 +219,12 @@ PluginMain {
         interval: 1200
         onTriggered: {
             if (!root.watchWake || root.wanted) return;
-            if (!root.follow && root.savedLighting.target && root.savedLighting.target !== root.target) return;
+            topologyDelay.stop();
+            root.priorDevices = null;
+            root.restoreDevices = root.hasHistory;
+            const saved = root.savedLighting;
+            const replay = saved && (!saved.target || saved.target === root.target);
+            if (!root.follow && !replay && !root.restoreDevices) return;
             if (root.busy) {
                 restart();
                 return;
@@ -151,7 +235,7 @@ PluginMain {
             }
             root.haltStream();
             root.lastSent = root.syncProblem = "";
-            root.resumePending = !root.follow;
+            root.resumePending = !root.follow && !!replay;
             root.retryConnection();
         }
     }
@@ -177,7 +261,10 @@ PluginMain {
             resumePending = false;
             // Do not mutate the settings object while its binding is evaluating.
             Qt.callLater(() => {
-                if (plugin && !restoreLast) plugin.setSetting("lastLighting", null);
+                if (plugin && !restoreLast) {
+                    plugin.setSetting("lastLighting", null);
+                    plugin.setSetting("deviceLighting", []);
+                }
             });
         }
     }
@@ -185,7 +272,7 @@ PluginMain {
         id: startup
         interval: 100
         onTriggered: {
-            if (root.allowed && (root.manage || root.resumePending || root.follow))
+            if (root.allowed && (root.manage || root.resumePending || root.follow || root.restoreDevices))
                 root.refresh(!!root.follow);
         }
     }
@@ -264,10 +351,12 @@ PluginMain {
         }
         onPreview: function(colours) {
             if (!root.streamConfig || !root.previewActive) return;
-            if (colours.length === 1 && root.threeLights && root.zoneId) {
+            if (root.zoneId) {
                 const i = root.ledEntries.findIndex(z => z.id === root.zoneId);
                 const next = (root.device.pixels || []).slice();
                 if (i >= 0) next[i] = colours[0];
+                else if (root.zone && Array.isArray(root.zone.indices))
+                    root.zone.indices.forEach((n,j) => { if (colours[j]) next[n] = colours[j]; });
                 root.livePixels = next;
             } else root.livePixels = colours;
         }
@@ -292,7 +381,7 @@ PluginMain {
         Qt.callLater(tuneStream);
     }
     onPanelOpenChanged: {
-        if (!panelOpen && !follow && !resumePending) reconnect.stop();
+        if (!panelOpen && !follow && !resumePending && !restoreDevices) reconnect.stop();
     }
 
     function setSpeed(value) {
@@ -521,10 +610,11 @@ PluginMain {
             if (rampMode && validStops(saved.stops)) stops = saved.stops.slice();
             if (canFollow) follow = saved;
         }
+        restoreDevices = hasHistory;
         resumePending = !follow && !!savedLighting;
         if (resumePending && typeof savedLighting.target === "string") target = savedLighting.target;
         initialized = true;
-        if (resumePending || follow) startup.restart();
+        if (resumePending || follow || restoreDevices) startup.restart();
     }
 
     Component.onCompleted: restore()
@@ -545,11 +635,13 @@ PluginMain {
             clearIntent();
             scanPending = false;
             lastSent = "";
+            sdkAvailable = false;
             devices = [];
             profiles = [];
         } else if (initialized) {
+            restoreDevices = hasHistory;
             resumePending = !follow && !!savedLighting;
-            if (resumePending || follow) startup.restart();
+            if (resumePending || follow || restoreDevices) startup.restart();
         }
     }
 
@@ -566,7 +658,14 @@ PluginMain {
     }
 
     function clearIntent() {
+        priorDevices = null;
         wakeDelay.stop();
+        if (topologyDelay.running) {
+            topologyDelay.stop();
+            scanPending = true;
+            Qt.callLater(nextRequest);
+        }
+        restoreDevices = false;
         resumePending = false;
         ++generation;
         send.stop();
@@ -586,7 +685,7 @@ PluginMain {
         if (busy || !allowed || !wanted || send.running) return;
         const args = wanted;
         wanted = null;
-        if (args[0] === "paint" && (args[1] !== target || (!follow && !validTarget))) return;
+        if (args[0] === "paint" && (args[1] !== target || !scopeValid)) return;
         if (args[0] === "effect") {
             if (args[1] !== target || target === "all" || !dynamicMode) return;
             const updating = !!streamConfig;
@@ -699,7 +798,9 @@ PluginMain {
         const ticket = generation;
         const scan = args[0] === "scan";
         busy = true;
-        const argv = ["python3", "-I", plugin.path + "/bridge.py"].concat(args);
+        const recovery = args[0] === "recover";
+        const commandArgs = recovery ? ["scene", args[1]] : args;
+        const argv = ["python3", "-I", plugin.path + "/bridge.py"].concat(commandArgs);
         const launched = plugin.exec(argv, (code, out, err) => {
             let result = {status: code === -1 ? "python" : "failed"};
             if (code === 0) {
@@ -719,34 +820,74 @@ PluginMain {
             }
             status = result.status;
             if (status === "offline") {
+                sdkAvailable = false;
+                priorDevices = null;
                 localBinary = result.localBinary !== false;
                 if (localBinary) server.offline();
             }
-            if (scan && status === "ready") server.connected();
+            if (scan && status === "ready") {
+                sdkAvailable = true;
+                server.connected();
+            }
             if (!scan && ticket === replayGeneration) {
                 replayGeneration = -1;
                 if (["offline", "missing", "failed"].includes(status) && savedLighting) resumePending = true;
             }
-            if (args[0] === "paint" && ["sent","native"].includes(status)) rememberLighting(args.off);
-            if (args[0] === "profile" && status === "profileSent" && restoreLast)
+            if (args[0] === "paint" && ["sent","native"].includes(status)) {
+                rememberLighting(args.off);
+                if (restoreLast && !follow) {
+                    if (args[1] === "all") plugin.setSetting("deviceLighting", []);
+                    else storage.remember(result.record ? [result.record] : [], grouped ? members : [args[1]]);
+                }
+            }
+            if (args[0] === "profile" && status === "profileSent" && restoreLast) {
                 plugin.setSetting("lastLighting", {profile:args[1]});
+                plugin.setSetting("deviceLighting", []);
+            }
+            if (args[0] === "scene" && status === "sent") {
+                if (restoreLast) {
+                    storage.remember(JSON.parse(args[1]), []);
+                    plugin.setSetting("lastLighting", null);
+                }
+                scanPending = true;
+            }
+            if (recovery) {
+                if (status === "sent") scanPending = true;
+                else if (["offline","missing","failed"].includes(status)) restoreDevices = hasHistory;
+                else if (resumePending || follow) scanPending = true;
+            }
             detail = status === "partial" ? " (" + result.sent + "/" + result.total + ")" : "";
             if (args[0] === "scan") {
                 const found = Array.isArray(result.devices) ? result.devices : [];
                 const saved = Array.isArray(result.profiles) ? result.profiles : [];
                 if (JSON.stringify(found) !== JSON.stringify(devices)) devices = found;
                 if (JSON.stringify(saved) !== JSON.stringify(profiles)) profiles = saved;
-                if (grouped && streamConfig && !scopeValid) haltStream();
+                if (streamConfig && !scopeValid && status === "ready") {
+                    haltStream();
+                    if (!follow && savedLighting) resumePending = true;
+                }
                 if (status === "ready" && !devices.length) status = "empty";
                 const globalReplay = resumePending && savedLighting && savedLighting.profile;
                 if (!globalReplay && status === "ready" && validTarget && !scopeValid) status = "stale";
                 if (!globalReplay && status === "ready" && target && !validTarget)
                     status = devices.some(d => d.id === target) ? "ambiguous" : "missing";
             }
+            if (scan && result.status === "ready" && !scanPending && !topologyDelay.running) {
+                const previous = priorDevices;
+                priorDevices = null;
+                // A change to another USB device must not overwrite the active
+                // controller. A full server restart and wake have no prior list.
+                if (previous && validTarget && target !== "all" &&
+                        (grouped ? members.every(id => previous.includes(id)) : previous.includes(target))) {
+                    resumePending = false;
+                    retrySync = false;
+                }
+                if (devices.length && restoreDevices && restoreRecords(previous)) return;
+            }
             if (scan && status === "ready" && resumePending && !scanPending) resumeLighting();
-            if (args[0] === "paint" && result.active && args[1] === target) {
+            if (args[0] === "paint" && args[1] !== "all" && !grouped && result.active && args[1] === target) {
                 devices = devices.map(d => d.id === target ?
-                    Object.assign({}, d, {active:result.active, pixels:result.pixels}) : d);
+                    Object.assign({}, d, {active:result.active, pixels:result.pixels, record:result.record}) : d);
             }
             if (args[0] === "profile" && status === "profileSent") scanPending = true;
             if (args[0] === "paint" && follow) {
@@ -781,7 +922,7 @@ PluginMain {
     }
     function nextRequest() {
         if (["offline","empty","missing","failed"].includes(status) && allowed &&
-                (panelOpen || follow || resumePending) && !streamConfig && !server.starting && !server.issue) reconnect.restart();
+                (panelOpen || follow || resumePending || restoreDevices) && !streamConfig && !server.starting && !server.issue) reconnect.restart();
         else reconnect.stop();
         if (wanted && !send.running) flush();
         if (scanPending && !busy) {

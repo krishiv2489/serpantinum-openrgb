@@ -81,7 +81,7 @@ class BridgeTests(unittest.TestCase):
         for path in (manifest["main"], contributions["barModules"][0]["face"],
                      contributions["popups"][0]["file"]):
             self.assertTrue((root / path).is_file())
-        self.assertEqual(manifest["permissions"], ["exec"])
+        self.assertEqual(manifest["permissions"], ["exec", "system"])
         for key in ("name", "description", "tint"):
             self.assertIn(key, strings)
 
@@ -134,13 +134,19 @@ class ProtocolTests(unittest.TestCase):
                 for zone, rgb in [(zones[0], "aabbcc"), (zones[2], "112233")]:
                     result = bridge.execute(client, ["paint", key, rgb, "", zone["id"], ""])
                     self.assertEqual(result["status"], "sent")
+                record = listing["devices"][0]["record"]
+                record["rgb"] = "ff000000ff000000ff"
+                result = bridge.execute(client, ["scene", json.dumps([record])])
+                self.assertEqual(result["status"], "sent")
                 bridge.execute(client, ["profile", "Night"])
             finally:
                 client.disconnect()
                 thread.join(2)
             writes = dict(server.writes)
-            self.assertEqual(writes[1050][-4:], bytes.fromhex("ab123400"))
+            self.assertEqual(next(payload for kind, payload in server.writes if kind == 1050)[-4:],
+                             bytes.fromhex("ab123400"))
+            self.assertEqual(writes[1050][-12:], bytes.fromhex("ff00000000ff00000000ff00"))
             self.assertEqual(writes[1051][4:], struct.pack("<iH", 0, 3) + bytes.fromhex("aabbcc00") * 3)
             self.assertEqual(writes[1052], struct.pack("<i", 1) + bytes.fromhex("11223300"))
-            self.assertEqual(sum(k == 1050 for k, _ in server.writes), 1)
+            self.assertEqual(sum(k == 1050 for k, _ in server.writes), 2)
             self.assertIn(b"Night", writes[152])

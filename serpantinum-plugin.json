@@ -3,21 +3,22 @@
   "api": 1,
   "id": "krishiv.openrgb",
   "name": "@name",
-  "version": "0.8.0",
+  "version": "1.0.0",
   "description": "@description",
   "authors": ["Krishiv"],
   "license": "MIT",
   "tags": ["lighting", "rgb", "mouse", "theme"],
   "icon": "󰌶",
   "i18n": "i18n",
-  "permissions": ["exec"],
+  "permissions": ["exec", "system"],
   "main": "Main.qml",
   "contributes": {
     "barModules": [
       { "id": "rgb", "name": "@name", "icon": "󰌶", "face": "BarRGB.qml" }
     ],
     "popups": [
-      { "id": "lights", "file": "Lights.qml", "width": 360, "height": 450 }
+      { "id": "lights", "file": "Lights.qml", "width": 360, "height": 450 },
+      { "id": "quick", "file": "QuickLights.qml", "width": 304, "height": 184 }
     ],
     "settings": [
       { "key": "autoStart", "type": "switch", "label": "@autoStart", "default": false },

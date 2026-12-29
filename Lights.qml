@@ -60,6 +60,7 @@ Popup {
                 root.section === "rules" ? rulesPage :
                 root.section === "groups" ? groupPage :
                 root.section === "layout" && root.ctl && root.ctl.device ? layoutPage :
+                root.section === "scenes" ? scenesPage :
                 root.managing ? presetsPage : panel
         }
     }
@@ -115,8 +116,18 @@ Popup {
     }
 
     Component {
+        id: scenesPage
+        ScenePanel {
+            plugin: root.plugin
+            ctl: root.ctl
+            onBack: root.section = ""
+            onApplied: { root.managing = false; root.section = ""; }
+        }
+    }
+    Component {
         id: presetsPage
         PresetPanel {
+            onOpenScenes: root.section = "scenes"
             ctl: root.ctl
             plugin: root.plugin
             onBack: root.managing = false
@@ -248,13 +259,13 @@ Popup {
                     Layout.minimumWidth: 0
                     objectName: "targets"
                     enabled: body.m.allowed && body.m.devices.length > 0
-                    readonly property var choices: body.m.devices.concat(body.m.groups)
+                    readonly property var choices: body.m.orderedDevices.concat(body.m.groups)
                     options: enabled ? [root.tr("all")].concat(choices.map(d =>
-                        (d.id.startsWith("group:") ? "◆ " : "") + root.clean(d.name))) : []
+                        (d.id.startsWith("group:") ? "◆ " : "") + root.clean(body.m.library.label(d)))) : []
                     placeholderText: root.tr("target")
                     Binding on currentIndex {
                         value: !body.m.validTarget ? -1 : body.m.target === "all" ? 0 :
-                            1 + body.m.devices.concat(body.m.groups).findIndex(d => d.id === body.m.target)
+                            1 + body.m.orderedDevices.concat(body.m.groups).findIndex(d => d.id === body.m.target)
                     }
                     onSelected: function(index) {
                         if (index >= 0 && index <= choices.length)

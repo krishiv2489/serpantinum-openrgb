@@ -38,7 +38,9 @@ QtObject {
 for name in [
     "Main.qml",
     "Lights.qml",
+    "QuickLights.qml",
     "PresetPanel.qml",
+    "ScenePanel.qml",
     "HsvPad.qml",
     "MousePreview.qml",
     "EffectStream.qml",
@@ -47,6 +49,7 @@ for name in [
     "DeviceGroups.qml",
     "DeviceMap.qml",
     "LightingRules.qml",
+    "LightingStore.qml",
     "RulesPanel.qml",
     "Preferences.qml",
     "BatterySource.qml",
@@ -59,10 +62,6 @@ wayland = p / "Quickshell/Wayland"
 wayland.mkdir()
 (wayland / "qmldir").write_text("module Quickshell.Wayland\nIdleMonitor 1.0 IdleMonitor.qml\n")
 (wayland / "IdleMonitor.qml").write_text("import QtQuick\nQtObject {property int timeout; property bool isIdle:true}")
-power = p / "Quickshell/Services/UPower"
-power.mkdir(parents=True)
-(power / "qmldir").write_text("module Quickshell.Services.UPower\nsingleton UPower 1.0 UPower.qml\n")
-(power / "UPower.qml").write_text("pragma Singleton\nimport QtQuick\nQtObject {property bool onBattery:true}")
 items = {
     "PluginMain": "Item {property var plugin; signal loaded()}",
     "Popup": "Item {property var plugin; property bool shown}",
@@ -163,7 +162,28 @@ Item {
     property color yellow:"yellow"
     property color red:"red"
     property color sapphire:"blue"
-    function has(k){return permitted}
+    property bool allowSystem:true
+    property var system:ctx
+    property int battery:75
+    property bool charging:false
+    function has(k){return k==="system"?allowSystem:permitted}
+    function topology(){worker.devicesChangedOnServer(true)}
+    function serverRestart(){worker.devicesChangedOnServer(false)}
+    property int sceneCount:worker.library.scenes.length
+    property int sceneWrites:0
+    property int writeSize:0
+    property int records:worker.library.history.length
+    function sceneSetup(){
+        const modes=[{id:"mode-0-1111111111111111",name:"Direct",colour:true,perLed:true}]
+        inventory=["a","b"].map((key,i)=>{
+            const id=key.repeat(64)
+            const rgb=i?"abcdef":"ff000000ff000000ff"
+            const record={id:id,mode:modes[0].id,layout:id,rgb:rgb}
+            return {id:id,name:i?"Strip":"Mouse",kind:i?"strip":"mouse",layout:id,record:record,
+                ledCount:rgb.length/6,modes:modes,zones:[]}
+        })
+        worker.refresh(false)
+    }
     property var settings:({})
     property bool owned:worker.ownedServer
     property string connection:worker.setupState
@@ -190,6 +210,7 @@ Item {
     function exec(a,cb){
         if (a[0]==="loginctl") {Qt.callLater(()=>cb(0,lockState,""));return true}
         count++
+        if (a[3]==="scene"){sceneWrites++;writeSize=JSON.parse(a[4]).length}
         last=a.slice(3).join("/")
         const result = a[3]==="scan" ? {status:scanStatus,localBinary:hasBinary,devices:scanStatus==="ready"?inventory:[],profiles:["Dark"]} : {status:a[3]==="profile"?"profileSent":"sent"}
         const complete = ()=>cb(0, JSON.stringify(result),"")
@@ -207,6 +228,8 @@ Item {
 
     property bool syncing:!!worker.follow
     Main {id:worker; plugin:ctx}
+    function quickPanel(value){quick.visible=value;quick.shown=value}
+    QuickLights {id:quick; visible:false; plugin:ctx; width:304; height:184;z:10}
     Lights {id:popup; anchors.fill:parent;plugin:ctx;shown:true}
 }
 """)
@@ -286,6 +309,12 @@ click("leaveRules")
 r.startSync()
 QTest.qWait(720)
 assert r.property("last")=="paint/one/800000",r.property("last")
+r.setProperty("allowSystem", False)
+QTest.qWait(700)
+assert r.property("last") == "paint/one/ff0000"
+r.setProperty("allowSystem", True)
+QTest.qWait(700)
+assert r.property("last") == "paint/one/800000"
 click("openRules")
 find(r,"idleRule").toggled.emit(True)
 QTest.qWait(710)
@@ -653,6 +682,75 @@ click("deleteGroup")
 click("leaveGroups")
 assert r.property("chosen") == "none" and not r.property("syncing")
 print("PASS adaptive layouts, group sync and missing-member protection")
+r.sceneSetup()
+QTest.qWait(120)
+find(r, "targets").selected.emit(2, "Strip")
+click("openSettings")
+find(r, "deviceName").setProperty("text", "Desk strip")
+click("favouriteDevice")
+click("saveDevice")
+click("leaveSettings")
+assert find(r, "targets").property("options").toVariant()[1] == "★ Desk strip"
+assert r.property("chosen") == "b" * 64
+click("openPresets")
+click("openScenes")
+find(r, "sceneName").setProperty("text", "Office")
+click("saveScene")
+assert r.property("sceneCount") == 1
+click("exportScene0")
+transfer = find(r, "sceneJson")
+saved = transfer.property("text")
+assert json.loads(saved)["records"][0]["rgb"] == "ff000000ff000000ff"
+click("deleteScene0")
+click("deleteScene0")
+assert r.property("sceneCount") == 0
+transfer.setProperty("text", saved.replace("ff000000ff000000ff", "invalid"))
+click("importScene")
+assert r.property("sceneCount") == 0
+transfer.setProperty("text", saved)
+click("importScene")
+assert r.property("sceneCount") == 1 and r.property("sceneWrites") == 0
+r.removeMember()
+QTest.qWait(100)
+click("applyScene0")
+assert r.property("sceneWrites") == 0
+r.sceneSetup()
+QTest.qWait(100)
+click("applyScene0")
+QTest.qWait(120)
+assert r.property("sceneWrites") == 1 and r.property("records") == 2
+r.hidePopup()
+r.wake()
+QTest.qWait(1650)
+assert r.property("sceneWrites") == 2
+r.removeMember()
+QTest.qWait(120)
+r.sceneSetup()
+r.topology()
+QTest.qWait(990)
+assert r.property("sceneWrites") == 3 and r.property("writeSize") == 1
+r.topology()
+QTest.qWait(900)
+assert r.property("sceneWrites") == 3
+r.serverRestart()
+QTest.qWait(950)
+assert r.property("sceneWrites") == 4 and r.property("writeSize") == 2
+r.showPopup()
+QTest.qWait(300)
+print("PASS device names, favourites, import validation, scene recovery and reconnect")
+r.quickPanel(True)
+QTest.qWait(120)
+click("quick_red")
+QTest.qWait(250)
+assert r.property("last") == "paint/" + "b"*64 + "/ff0000", r.property("last")
+find(r,"quickBrightness").moved.emit(50)
+QTest.qWait(220)
+assert r.property("last") == "paint/" + "b"*64 + "/800000"
+click("quickOff")
+QTest.qWait(230)
+assert r.property("last") == "paint/" + "b"*64 + "/000000"
+r.quickPanel(False)
+print("PASS quick controls keep the selected target")
 r.closePanel()
 QTest.qWait(260)
 assert r.property("closed") and r.property("progress") == 0

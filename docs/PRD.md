@@ -29,3 +29,7 @@ Offer a device-specific schematic, an SDK keyboard matrix where available and a 
 ## Editable lighting
 
 Users can preview and cancel a mix of two to five shell roles or fixed RGB colours. Apply reuses the selected target, zone and intensity. Only named colours track the shell. A saved mix retains its stops. New spatial effects require multiple LEDs and Direct mode. Colour fade also works on one LED.
+
+## 1.0 release scope
+
+Support a compact bar action, favourite names, independent device and LED readback, saved scenes and opt-in export of the scene data. Keep USB access in OpenRGB and support one software animation or live theme target. The optional battery rule uses System permission. Recording audio or the desktop and monitoring focused applications are outside this release.
