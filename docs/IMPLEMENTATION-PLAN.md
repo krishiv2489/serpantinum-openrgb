@@ -1,29 +1,42 @@
-# Implementation and release plan
+# Implementation history and release checklist
 
-1. Inspect the public API, contribution types and upstream examples. Check the actual QML signal names and the client library mode handling.
-2. Implement read-only inventory, independent target resolution and bounded colour/profile requests. Exercise errors without hardware.
-3. Add the shared controller, horizontal and vertical face, popup, translated copy and persistent opt-in sync. Verify debounce and manual overrides.
-4. Run automated checks and render with Qt. Package source with setup and removal instructions.
-5. Add a capability-filtered effect menu, three-LED selector, HSV pad and device presets. Keep static writes separate from animated Direct output.
-6. Exercise reconnection, duplicate suppression, permission loss and stale targets. Inspect 100% and 150% layouts.
-7. Keep server startup opt-in. Restore lighting by default at login and wake. Verify preflight, process ownership and recovery with the panel closed.
-8. On a Serpantinum workstation, complete the manual checks in TESTING.md. Capture a live preview and validate again before any public submission. Review the local helper and permission disclosure with the maintainer.
+[Product requirements](PRD.md) · [Technical design](TRD.md) · [Verification](TESTING.md) · [Changelog](../CHANGELOG.md)
 
-## Adaptive device milestone
+## Delivered milestones
 
-1. Extend the read-only scan with device kind, LED tokens, colours and validated matrices.
-2. Route the maps through existing scope validation and test selection on every diagram.
-3. Add named membership, validate static writes and share one animation clock.
-4. Test missing members, stale keys, mixed capabilities and clean shutdown. Verify physical ordering before release.
+| Version | Work | Review |
+| --- | --- | --- |
+| 0.1 | RGB ring, device selection, live colour updates and opt-in theme sync | [#3](https://github.com/krishiv2489/serpantinum-openrgb/pull/3), [#4](https://github.com/krishiv2489/serpantinum-openrgb/pull/4) |
+| 0.2 | Native modes, zones, per-LED targets and the colour mixer | [#5](https://github.com/krishiv2489/serpantinum-openrgb/pull/5) |
+| 0.3 | Presets, mouse LED preview, HSV and timed effects | [#6](https://github.com/krishiv2489/serpantinum-openrgb/pull/6) |
+| 0.4 | Optional server startup, ownership checks and recovery | [#7](https://github.com/krishiv2489/serpantinum-openrgb/pull/7) |
+| 0.5 | Device maps, keyboard matrices and named groups | [#8](https://github.com/krishiv2489/serpantinum-openrgb/pull/8) |
+| 0.6 | Editable gradients, colour stops and more animation modes | [#9](https://github.com/krishiv2489/serpantinum-openrgb/pull/9) |
+| 0.7 | Restore after login or wake and optional lighting rules | [#10](https://github.com/krishiv2489/serpantinum-openrgb/pull/10) |
+| 0.8 | Settings, motion preferences and live preview controls | [#11](https://github.com/krishiv2489/serpantinum-openrgb/pull/11) |
+| 1.0 | Scenes, favourites, quick controls and reconnect handling | [#12](https://github.com/krishiv2489/serpantinum-openrgb/pull/12) |
 
-## Lighting effects milestone
+Milestones describe merged changes. See [release checks](TESTING.md#100-release-checks) for the distinction between automated coverage and live hardware checks.
 
-1. Retain the one-shot static bridge and shared animation worker. Add multi-stop gradients and four Direct effects.
-2. Integrate a cancellable editor, colour previews, preset persistence and opt-in role tracking.
-3. Verify endpoints, loop continuity, group routing, constant-output sleep, old presets and single-LED compatibility.
+## Prepare an update
 
-## First public release
+1. Confirm the change against the [plugin guidelines](https://serpantinum.dev/plugins/guidelines). Keep the plugin ID stable. Review changed permissions and dependency hashes.
+2. For a new plugin release, raise the [manifest](../serpantinum-plugin.json) version. Put the release at the top of the [changelog](../CHANGELOG.md) and update [release notes](RELEASE.md), including the tagged links and known limitations.
+3. Verify the [setup instructions](SETUP.md) and [user guide](GUIDE.md). For visual changes, refresh the English [preview](../preview.png) and relevant screenshots. Identify sample devices and any substitute shell controls.
+4. Run the [automated and live checks](TESTING.md) that apply. Capture failures and untested hardware in the PR. Check the manifest and linked installation in Serpantinum.
+5. After merge, wait for [Checks](https://github.com/krishiv2489/serpantinum-openrgb/actions/workflows/checks.yml) on the exact `main` commit. Record its full SHA.
 
-1. Capture validated device modes and colours. Keep the previous primary selection for migration.
-2. Add scenes, favourites, reconnect handling and the compact popup. Verify hotplug ordering, identity changes and import boundaries.
-3. Validate and link using Serpantinum core in CI. Publish the checked main commit and submit it to the registry for independent review.
+## Publish a reviewed commit
+
+Checks have read-only repository access. A maintainer publishes releases separately. From a clean checkout of the tested commit, confirm that the version is new and that no matching tag or release exists. Create a draft with the authenticated GitHub CLI.
+
+~~~sh
+version=$(python3 -c 'import json; print(json.load(open("serpantinum-plugin.json"))["version"])') &&
+commit=$(git rev-parse HEAD) &&
+gh release create "v$version" --draft --target "$commit" \
+  --title "OpenRGB for Serpantinum $version" --notes-file docs/RELEASE.md
+~~~
+
+Review the draft, target and links before publishing. Verify the published tag points to the tested commit. Never move an existing release tag.
+
+The [Serpantinum publishing process](https://serpantinum.dev/plugins/publishing) reviews an exact commit. While a submission is pending, new pushes leave the review unchanged. Update the existing submission only if you intend to replace that commit. Once listed, higher versions on the default branch enter the registry's update review process.

@@ -2,11 +2,35 @@ import json
 from pathlib import Path
 import re
 import unittest
+from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
+MANIFEST = json.loads((ROOT / "serpantinum-plugin.json").read_text())
+
+
+def heading_ids(text):
+    """GitHub-style fragments for the plain Markdown headings in these guides."""
+    for title in re.findall(r"^#{1,6} +(.+)$", text, re.MULTILINE):
+        yield re.sub(r"[^\w -]", "", title.lower().strip()).replace(" ", "-")
 
 
 class RepositoryTests(unittest.TestCase):
+    def test_manifest_entry_points(self):
+        contributions = MANIFEST["contributes"]
+        paths = [MANIFEST["main"]]
+        paths.extend(module["face"] for module in contributions["barModules"])
+        paths.extend(popup["file"] for popup in contributions["popups"])
+        for path in paths:
+            with self.subTest(entry=path):
+                self.assertTrue((ROOT / path).is_file(), path)
+
+    def test_release_metadata(self):
+        version = MANIFEST["version"]
+        changelog = (ROOT / "CHANGELOG.md").read_text()
+        self.assertIn(f"## {version}", changelog.splitlines())
+        summary = (ROOT / "docs/RELEASE.md").read_text().splitlines()[0]
+        self.assertIn(version, summary.split())
+
     def test_translation_coverage(self):
         catalog = json.loads((ROOT / "i18n/en.json").read_text())
         manifest = (ROOT / "serpantinum-plugin.json").read_text()
@@ -15,13 +39,31 @@ class RepositoryTests(unittest.TestCase):
             keys.update(re.findall(r'\b(?:tr|t)\("([a-zA-Z]+)"', path.read_text()))
         roles = re.search(r'roles: (\[.*?\])', (ROOT / "Main.qml").read_text())
         keys.update(json.loads(roles[1]))
+        # Preferences.qml constructs these translation keys dynamically.
+        for setting in MANIFEST["contributes"]["settings"]:
+            keys.add(setting["key"] + "Hint")
         self.assertFalse(keys - catalog.keys())
 
     def test_relative_links(self):
-        for doc in ROOT.rglob("*.md"):
-            for link in re.findall(r'\]\(([^)]+)\)', doc.read_text()):
-                if "://" not in link and not link.startswith("#"):
-                    self.assertTrue((doc.parent / link.split("#")[0]).exists(), link)
+        docs = [
+            *ROOT.glob("*.md"),
+            *(ROOT / "docs").rglob("*.md"),
+            *(ROOT / ".github").rglob("*.md"),
+        ]
+        for doc in docs:
+            body = doc.read_text()
+            links = re.findall(r"\]\(([^)]+)\)", body)
+            links += re.findall(r'\b(?:href|src|srcset)="([^"]+)"', body)
+            for link in links:
+                url = urlsplit(link)
+                if url.scheme or url.netloc:
+                    continue
+                with self.subTest(document=doc.relative_to(ROOT), link=link):
+                    target = (doc.parent / unquote(url.path)).resolve() if url.path else doc
+                    self.assertTrue(target.is_relative_to(ROOT), link)
+                    self.assertTrue(target.exists(), link)
+                    if url.fragment and target.suffix == ".md":
+                        self.assertIn(unquote(url.fragment), set(heading_ids(target.read_text())))
 
     def test_preview(self):
         preview = ROOT / "preview.png"

@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Installation and troubleshooting
+    url: https://github.com/krishiv2489/serpantinum-openrgb/blob/main/docs/SETUP.md
+    about: Find the right steps for a shell installation or linked checkout.
+  - name: Security concerns
+    url: https://github.com/krishiv2489/serpantinum-openrgb/security/policy
+    about: Read the reporting instructions before sharing sensitive information.

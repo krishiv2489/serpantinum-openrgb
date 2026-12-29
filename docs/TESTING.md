@@ -1,8 +1,10 @@
 # Verification
 
+[Contributor setup](../CONTRIBUTING.md#test-a-change) · [Live acceptance](#live-acceptance-still-required) · [Startup](#startup-checks) · [Maps](#maps-and-groups) · [Rules](#lighting-rules) · [Release checks](#100-release-checks)
+
 ## Development checks
 
-After dependency setup, run from the source folder.
+After running the plugin setup script, use the following commands from the source folder. For an isolated environment without Serpantinum, follow the [contributor setup](../CONTRIBUTING.md#test-a-change) instead.
 
 ~~~sh
 PYTHONPATH="$HOME/.local/share/krishiv.openrgb/python" python3 -B -m unittest discover -s tests -v
@@ -12,7 +14,7 @@ serpantinum plugin validate .
 
 The Python suite covers inventory, identity and reorder, duplicate and missing devices, malformed colours, partial support, mode changes, profiles and manifest references. Its loopback fixture uses a random port and the actual openrgb-python 0.3.8 client. It checks the whole-device, zone and single-LED payloads and profile request. It does not use real devices. The helper requests protocol 3 to avoid unnecessary server plugin discovery. Newer server versions need to support this protocol.
 
-Release checks include 67 Python tests, Qt 6.12.1 QML syntax parsing and offscreen dark and light layout checks. Run `python tests/live_popup.py` with PySide6-Essentials installed to check the real popup and controller against SDK stand-ins. This covers target changes, burst coalescing, permission changes, delayed responses and exit completion. It used a substitute shell context, dropdown, input, glass layer and bar host with sample inventory. Qt reported an inherited enabled property warning in upstream Draggable. The full shell and hardware were unavailable.
+The 1.0.0 release checks included 67 Python tests, Qt 6.12.1 QML syntax parsing and offscreen dark and light layout checks. Run `python tests/live_popup.py` with PySide6-Essentials installed to check the real popup and controller against SDK stand-ins. This covers target changes, burst coalescing, permission changes, delayed responses and exit completion. It used a substitute shell context, dropdown, input, glass layer and bar host with sample inventory. Qt reported an inherited enabled property warning in upstream Draggable. The full shell and hardware were unavailable.
 
 ## Live acceptance still required
 
@@ -22,8 +24,7 @@ Release checks include 67 Python tests, Qt 6.12.1 QML syntax parsing and offscre
 4. Enable Follow shell theme on one role, close the popup, change shell themes and restart the shell. Confirm one settled colour is applied per change. Stop and change the theme again. Verify no lighting write.
 5. Disconnect the selected device, reorder devices and refresh. Verify no fallback to all. Test a device with no direct colour control.
 6. Stop and restart the server, then refresh. Check no-device and partial-result messages. Verify a saved profile affects its intended devices and disables sync.
-7. Unlink and verify the bar no longer contains the module. Review the [publishing checklist](https://serpantinum.dev/plugins/publishing) and check the preview against the installed shell.
-
+7. Check the preview against the installed shell in both themes. Verify the bar and both popup actions.
 8. On a single device, verify that the offered hardware effects agree with OpenRGB. Try a mode with its own colours and confirm theme sync is disabled. Return to Solid colour.
 9. In Direct mode set different colours on two regions and confirm the second write leaves the first intact. Test palette updates across a theme change and verify the selection after restarting.
 10. Check the final swatch, channel endpoints, last colour recall, 150% scale and bottom padding with profiles present and absent.
@@ -83,3 +84,9 @@ The package job builds the pinned Serpantinum core and validates and links the r
 - Export JSON, remove the scene, import and verify no writes until Apply. Test an invalid payload, an unplugged member and a changed layout.
 - Revoke System permission while the battery cap is active. Confirm it stops applying and ordinary lighting still works.
 - Verify installation with `bash setup.sh --dependencies-only` leaves the marketplace installation type unchanged.
+
+## Cleanup
+
+Only on a disposable test installation, follow the [removal steps](SETUP.md#removal) for its source. Confirm that the bar module disappears, a linked source folder is preserved and any externally managed OpenRGB process keeps running. Removing or unlinking a plugin forgets its settings.
+
+Use the [release checklist](IMPLEMENTATION-PLAN.md#prepare-an-update) to record the results before publishing.

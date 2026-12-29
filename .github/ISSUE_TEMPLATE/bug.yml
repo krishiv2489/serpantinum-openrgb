@@ -1,29 +1,60 @@
 name: Bug report
-description: Report a shell, device or sync problem
+description: Report an issue with the bar, device controls, lighting or setup
 title: "[Bug] "
+labels: ["bug"]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        Check the [troubleshooting guide](https://github.com/krishiv2489/serpantinum-openrgb/blob/main/docs/SETUP.md#troubleshooting) first.
+        This report will be public. Remove device IDs, serials, private paths and profile names. Keep exported scenes and full scans private.
   - type: input
     id: versions
     attributes:
       label: Plugin, Serpantinum and OpenRGB versions
+      description: Find the plugin version with `serpantinum plugin info krishiv.openrgb`.
     validations:
       required: true
-  - type: textarea
-    id: context
+  - type: dropdown
+    id: source
     attributes:
-      label: Environment
-      description: Include distro, compositor, device model, mode, bar position and scale as relevant.
+      label: Installation method
+      options:
+        - Marketplace or GitHub installation
+        - Linked checkout
+        - Other or unsure
+    validations:
+      required: true
+  - type: input
+    id: desktop
+    attributes:
+      label: Desktop environment
+      description: Include distribution, compositor, bar position and scale when relevant.
+  - type: textarea
+    id: device
+    attributes:
+      label: Device and connection
+      description: Give the model, mode, zone and how the server starts. Does the same operation work directly in OpenRGB?
   - type: textarea
     id: steps
     attributes:
-      label: Reproduction steps and expected behaviour
-      description: Does the same operation work directly in OpenRGB?
+      label: Steps to reproduce
+      placeholder: |
+        1. Select a device.
+        2. Choose a mode.
+        3. ...
     validations:
       required: true
   - type: textarea
     id: outcome
     attributes:
-      label: Actual behaviour
-      description: Include the popup message. Remove device serials, profile names, usernames and private paths from logs.
+      label: Expected and actual behaviour
+      description: Include the exact popup message and whether other devices were affected.
     validations:
       required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant log lines
+      description: Optional. Copy only the relevant redacted lines from `serpantinum plugin logs krishiv.openrgb`.
+      render: text

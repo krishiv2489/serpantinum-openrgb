@@ -1,5 +1,7 @@
 # Changelog
 
+[GitHub releases](https://github.com/krishiv2489/serpantinum-openrgb/releases) · [Update an existing installation](docs/SETUP.md#update) · [Verification](docs/TESTING.md)
+
 ## 1.0.0
 
 - Add named multi-device scenes with JSON export, validated import and exact LED layouts.
@@ -17,7 +19,6 @@
 ## 0.7.0
 
 - Restore the last successful selection, Lights off or a global profile at login and after wake by default. Resume theme sync with current colours and limits. Keep server startup opt-in.
-
 - Add optional battery, night, idle and lock rules for the current theme sync target.
 - Display the effective brightness while preserving the requested intensity and preset values.
 - Shorten software mode labels in the bar popup so Spectrum fits beside the zone and map controls.
@@ -56,18 +57,18 @@
 - Increase the popup to 360 × 420 with consistent outside margins and stable action rows.
 - Verify targeted SDK packets in a loopback test.
 
-## 0.1.0 · Live controls
+## 0.1.0
+
+### Live controls
 
 - Animate the 340 × 368 popup and show a live brightness preview.
 - Apply swatches and complete hex colours directly. Combine rapid edits into one pending update.
 - Default to all compatible devices on first use. Tap the mouse preview to cycle individual targets.
 - Keep sync controls interactive and select global profiles in one step.
 
-## 0.1.0 · Development build
+### Development build
 
 - Select one device by identity or explicitly target all compatible devices.
 - Apply nine shell colours, custom hex colours and scaled intensity.
 - Follow a shell colour across theme changes with opt-in persistence.
 - Load existing global profiles and report partial device support.
-
-Live hardware and shell verification are pending. See the [acceptance checklist](docs/TESTING.md).
