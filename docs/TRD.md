@@ -12,7 +12,7 @@ plugin.exec starts one bounded Python process per inventory, static paint or pro
 
 Use Direct or Static where supported, then a colour-capable active mode. Skip incompatible devices. Aggregate partial results, never silently retry failed devices in a tight loop. A timeout or failure can leave some lights changed. Profile operations affect the whole server. No rollback. OpenRGB may persist changes according to its device drivers.
 
-Theme changes restart a short debounce. One pending change can follow a busy request. Startup sync is opt-in via the saved configuration. After an offline, empty, missing or failed response, retry inventory every four seconds while following or viewing the panel. Healthy idle devices are never polled. Stopping suppresses future work, an in-flight command can finish.
+Theme changes restart a short debounce. One pending change can follow a busy request. Startup sync is opt-in via the saved configuration. After an offline, empty, missing or failed response, the open editor retries inventory every four seconds. With the editor closed, pending sync or restore retries after 4, 8, 16 and then 30 seconds per attempt. Opening the editor, a wake scan or a manual refresh bypasses the delay. Recovery or cancellation resets it. Healthy idle devices are never polled. An in-flight command may finish after cancellation.
 
 ## Device capabilities
 

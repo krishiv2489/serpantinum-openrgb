@@ -117,7 +117,12 @@ ColumnLayout {
                             onMoved: function(v) { if (!isDragging) page.rules.save("minutes",Math.round(v)); }
                             onDragFinished: page.rules.save("minutes",Math.round(value))
                         }
-                        PluginText { Layout.preferredWidth: page.s(56); horizontalAlignment: Text.AlignRight; text: Math.round(delay.value) + " min" }
+                        PluginText {
+                            objectName: row.modelData === "idle" ? "idleDuration" : ""
+                            Layout.minimumWidth: page.s(56)
+                            horizontalAlignment: Text.AlignRight
+                            text: page.tr("idleMinutes").replace("{minutes}", Math.round(delay.value))
+                        }
                     }
                     RowLayout {
                         visible: row.selected && row.modelData !== "lock"

@@ -7,7 +7,7 @@ import os, tempfile, pathlib, shutil
 os.environ.update(QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software")
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQuick import QQuickView
-from PySide6.QtCore import QUrl, QPointF, Qt
+from PySide6.QtCore import QObject, QUrl, QPointF, Qt
 from PySide6.QtTest import QTest
 
 app = QGuiApplication([])
@@ -15,6 +15,22 @@ tmp = tempfile.TemporaryDirectory()
 p = pathlib.Path(tmp.name)
 sdk = p / "qs/sdk"
 sdk.mkdir(parents=True)
+reusables = p / "qs/reusables"
+reusables.mkdir()
+(reusables / "qmldir").write_text("module qs.reusables\nSettingsRow 1.0 SettingsRow.qml\n")
+(reusables / "SettingsRow.qml").write_text("""import QtQuick
+import QtQuick.Layouts
+Item {
+    property bool searchable: true
+    property real stackBelowWidth: 560
+    property bool wrapText: false
+    property string title
+    property string description
+    implicitHeight: 68
+    default property alias content: controls.data
+    RowLayout { id: controls; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter }
+}
+""")
 io = p / "Quickshell/Io"
 io.mkdir(parents=True)
 (io / "qmldir").write_text(
@@ -148,7 +164,7 @@ Item {
     property color subtext0:"gray"
     property color base:"black"
     property color surface0:"gray"
-    property color surface1:"gray"
+    property color surface1:"#45475a"
     property color surface2:"gray"
     property color crust:"gray"
     property color subtext1:"gray"
@@ -201,7 +217,7 @@ Item {
     function spectrum(){worker.selectMode("spectrum",ctx.blue)}
     function resume(){worker.resumePending=true;worker.refresh(false)}
     function scan(){worker.retryConnection()}
-    function t(k,v){return v}
+    function t(k,v){return k==="idleMinutes"?"minutes {minutes}":v}
     function s(v){return v}
     property string lockState:"yes"
     function pollLock(){worker.rules.pollLock()}
@@ -274,6 +290,17 @@ before = r.property("count")
 click("openSettings")
 scroll = find(r, "settingsScroll")
 assert scroll.property("contentHeight") > scroll.height()
+for key in ("autoStart", "restoreLast", "livePreview", "reduceMotion", "preferHsv", "tint"):
+    row = find(r, "row_" + key)
+    assert row.property("searchable") is False and row.property("stackBelowWidth") == 0, key
+    assert row.property("wrapText") and row.property("title") and row.property("description"), key
+for key in ("reduceMotion", "autoStart"):
+    switch = find(r, "pref_" + key)
+    switch.forceActiveFocus()
+    QTest.qWait(40)
+    row = find(r, "row_" + key)
+    top = row.mapToItem(scroll, QPointF(0, 0)).y()
+    assert -1 <= top and top + row.height() <= scroll.height() + 1, key
 for key, default in [("restoreLast", True), ("livePreview", True), ("reduceMotion", False),
                      ("preferHsv", False), ("tint", True)]:
     switch = find(r, "pref_" + key)
@@ -318,6 +345,7 @@ assert r.property("last") == "paint/one/800000"
 click("openRules")
 find(r,"idleRule").toggled.emit(True)
 QTest.qWait(710)
+assert find(r, "idleDuration").property("text") == "minutes 5"
 assert r.property("last")=="paint/one/1a0000",r.property("last")
 find(r,"lockRule").toggled.emit(True)
 QTest.qWait(700)
@@ -552,6 +580,7 @@ assert r.property("stored") == 0
 click("back")
 r.solid()
 QTest.qWait(650)
+assert find(r, "random").property("accentColor") == r.property("surface1") != r.property("surface0")
 click("random")
 QTest.qWait(220)
 assert r.property("last").startswith("paint/one/")
@@ -791,10 +820,36 @@ assert not recovery.errors()
 desk = recovery.rootObject()
 QTest.qWait(300)
 assert desk.property("last") == "scan" and desk.property("stateText") == "offline"
+retry = desk.findChild(QObject, "sdkReconnect")
+assert retry.property("interval") == 4000
+
+
+def expire_retry(expected):
+    # Advance one single-shot timeout without sleeping for the entire backoff.
+    assert retry.property("running")
+    before = desk.property("count")
+    retry.setProperty("running", False)
+    retry.triggered.emit()
+    QTest.qWait(90)
+    assert desk.property("count") == before + 1 and desk.property("last") == "scan"
+    assert retry.property("running") and retry.property("interval") == expected
+
+
+for interval in (8000, 16000, 30000, 30000):
+    expire_retry(interval)
+before = desk.property("count")
+desk.showPopup()
+QTest.qWait(100)
+assert desk.property("count") == before + 1
+expire_retry(4000)
+desk.hidePopup()
+expire_retry(8000)
 desk.setProperty("scanStatus", "ready")
 desk.setup()
 QTest.qWait(350)
+assert not retry.property("running") and retry.property("interval") == 4000
 assert desk.property("last") == "paint/one/abcdef//logo/", desk.property("last")
+print("PASS offline retry cap, immediate popup refresh and recovery")
 desk.turnOff()
 QTest.qWait(280)
 before = desk.property("count")
@@ -846,8 +901,11 @@ synced.engine().addImportPath(str(p))
 synced.setSource(QUrl.fromLocalFile(str(p / "Synced.qml")))
 assert not synced.errors()
 theme = synced.rootObject()
-QTest.qWait(250)
+# Let the initial theme debounce finish while offline. An editor refresh
+# before the first retry must still restart the saved effect.
+QTest.qWait(850)
 assert theme.property("syncing") and theme.property("stateText") == "offline"
+assert theme.findChild(QObject, "sdkReconnect").property("running")
 theme.setProperty("scanStatus", "ready")
 theme.setup()
 QTest.qWait(850)

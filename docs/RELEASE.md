@@ -1,15 +1,16 @@
-OpenRGB for Serpantinum 1.0.0 brings device, zone and LED controls to the bar. Left-click for the editor or right-click for quick controls. Use the gear to star or rename a device. Choose the save icon and Scenes to capture a layout or transfer it as JSON.
+OpenRGB for Serpantinum 1.0.1 improves popup settings and reduces background work when the SDK is offline.
 
-## Installation
+## Changes
 
-Install Python 3.11+, pip, native OpenRGB and a running Serpantinum shell. Review the code and follow the [installation guide](https://github.com/krishiv2489/serpantinum-openrgb/blob/v1.0.0/README.md#install-on-cachyos-or-arch). A GitHub install can appear as unchecked until the marketplace approves it.
+- The six preference switches use Serpantinum settings rows. The shuffle button is visible before hover, and the idle delay can be translated.
+- Settings → Plugins lists Python and the optional programs used for server startup, wake events and the lock rule.
+- When sync or restore is waiting for OpenRGB, background scans retry after 4, 8, 16 and then 30 seconds. Opening the editor triggers an immediate scan.
+- The [marketplace preview](../preview.png) shows both light and dark themes without cutting off the controls.
 
-Allow Run programs for the local SDK. The new System permission is only needed for the optional battery rule. Automatic server startup remains off until you enable it. Existing linked users can update their checkout without unlinking.
+## Installation and updates
 
-## Recovery and limits
-
-Restoration is on by default. Keep one active theme or software effect and recover independent device colours when the SDK reports a reconnect. Scenes use reported colours and modes, up to 16 devices and 512 LED colours per device. Lighting before login and firmware persistence depend on the hardware.
+Follow the [installation guide](../README.md#install-on-cachyos-or-arch) or [update your existing copy](SETUP.md#update). Use a current Serpantinum shell with support for the manifest's `programs` field. This patch keeps existing settings and permissions. Automatic server startup remains opt-in.
 
 ## Verification
 
-The release checks include 67 Python tests, Qt popup interaction tests, and validation and linking with Serpantinum core in an isolated directory. USB behaviour, real sleep and wake, and compositor-specific behaviour require live testing. See [the checklist](https://github.com/krishiv2489/serpantinum-openrgb/blob/v1.0.0/docs/TESTING.md).
+The [test plan](TESTING.md) covers SDK behaviour, popup interactions and manifest validation. Live USB, sleep and compositor checks require a running desktop with compatible hardware.

@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import qs.sdk
+import qs.reusables as Shell
 
 ColumnLayout {
     id: page
@@ -38,11 +39,11 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
         contentWidth: width
-        contentHeight: content.implicitHeight
+        contentHeight: settingsColumn.implicitHeight
         boundsBehavior: Flickable.StopAtBounds
         clip: true
         ColumnLayout {
-            id: content
+            id: settingsColumn
             width: scroll.width - page.s(7)
             spacing: page.s(14)
             ColumnLayout {
@@ -65,7 +66,7 @@ ColumnLayout {
                     elide: Text.ElideRight
                     textFormat: Text.PlainText
                     text: deviceRow.current ? deviceRow.current.name : ""
-                    color: page.theme.mauve
+                    color: page.theme.subtext0
                     font.pixelSize: page.s(12)
                     font.bold: true
                 }
@@ -112,73 +113,39 @@ ColumnLayout {
                     spacing: page.s(6)
                     PluginText {
                         text: page.tr(section.modelData.title)
-                        color: page.theme.mauve
+                        color: page.theme.subtext0
                         font.pixelSize: page.s(12)
                         font.bold: true
                     }
-                    PluginCard {
-                        Layout.fillWidth: true
-                        implicitHeight: rows.implicitHeight + page.s(24)
-                        ColumnLayout {
-                            id: rows
-                            anchors.fill: parent
-                            anchors.margins: page.s(12)
-                            spacing: page.s(10)
-                            Repeater {
-                                model: section.modelData.keys
-                                delegate: ColumnLayout {
-                                    id: entry
-                                    required property string modelData
-                                    required property int index
-                                    readonly property string key: modelData
-                                    readonly property string label: page.tr(key === "restoreLast" ? "restoreShort" : key)
-                                    Layout.fillWidth: true
-                                    spacing: page.s(10)
-                                    Rectangle {
-                                        visible: entry.index > 0
-                                        Layout.fillWidth: true
-                                        implicitHeight: 1
-                                        color: page.theme.surface2
-                                    }
-                                    RowLayout {
-                                        spacing: page.s(10)
-                                        ColumnLayout {
-                                            Layout.fillWidth: true
-                                            Layout.minimumWidth: 0
-                                            spacing: page.s(3)
-                                            PluginText {
-                                                Layout.fillWidth: true
-                                                wrapMode: Text.Wrap
-                                                text: entry.label
-                                            }
-                                            PluginText {
-                                                id: hint
-                                                Layout.fillWidth: true
-                                                wrapMode: Text.Wrap
-                                                text: page.tr(entry.key + "Hint")
-                                                font.pixelSize: page.s(11)
-                                                color: page.theme.subtext1
-                                            }
-                                        }
-                                        PluginSwitch {
-                                            objectName: "pref_" + entry.key
-                                            Accessible.name: entry.label
-                                            onActiveFocusChanged: {
-                                                if (!activeFocus) return;
-                                                const top = entry.mapToItem(content, 0, 0).y;
-                                                const bottom = top + entry.height;
-                                                if (top < scroll.contentY) scroll.contentY = top;
-                                                else if (bottom > scroll.contentY + scroll.height)
-                                                    scroll.contentY = bottom - scroll.height;
-                                            }
-                                            Accessible.description: hint.text
-                                            Binding on checked { value: page.ctl[entry.key] }
-                                            onToggled: function(on) {
-                                                if (entry.key === "autoStart") page.ctl.setAutoStart(on);
-                                                else page.plugin.setSetting(entry.key, on);
-                                            }
-                                        }
-                                    }
+                    Repeater {
+                        model: section.modelData.keys
+                        delegate: Shell.SettingsRow {
+                            id: entry
+                            required property string modelData
+                            objectName: "row_" + modelData
+                            Layout.fillWidth: true
+                            searchable: false
+                            stackBelowWidth: 0
+                            wrapText: true
+                            title: page.tr(modelData === "restoreLast" ? "restoreShort" : modelData)
+                            description: page.tr(modelData + "Hint")
+
+                            PluginSwitch {
+                                objectName: "pref_" + entry.modelData
+                                Accessible.name: entry.title
+                                Accessible.description: entry.description
+                                Binding on checked { value: page.ctl[entry.modelData] }
+                                onToggled: function(on) {
+                                    if (entry.modelData === "autoStart") page.ctl.setAutoStart(on);
+                                    else page.plugin.setSetting(entry.modelData, on);
+                                }
+                                onActiveFocusChanged: {
+                                    if (!activeFocus) return;
+                                    const top = entry.mapToItem(settingsColumn, 0, 0).y;
+                                    const bottom = top + entry.height;
+                                    if (top < scroll.contentY) scroll.contentY = top;
+                                    else if (bottom > scroll.contentY + scroll.height)
+                                        scroll.contentY = bottom - scroll.height;
                                 }
                             }
                         }

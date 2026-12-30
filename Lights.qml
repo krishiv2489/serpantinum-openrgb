@@ -509,6 +509,7 @@ Popup {
                         }
                         PluginIconButton {
                             objectName: "random"
+                            accentColor: body.theme.surface1
                             icon: "󰒟"
                             Accessible.name: root.tr("random")
                             onClicked: body.m.randomColour()

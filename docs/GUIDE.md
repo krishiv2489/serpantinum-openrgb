@@ -119,7 +119,7 @@ Select one device and open the gear to give it a nickname or star it. Press **Sa
 
 Open the gear beside Refresh, or use the gear on the connection screen while the SDK is offline. The six switches save immediately and are also available under **Settings → Plugins → OpenRGB**.
 
-<img src="settings.png" width="310" alt="Qt settings preview with startup, lighting restore, bar tint and live preview controls">
+<img src="settings.png" width="310" alt="OpenRGB device nickname, favourite, automatic startup and lighting restore settings">
 
 *Settings at 150% in the offscreen Qt host.*
 
@@ -167,6 +167,6 @@ serpantinum plugin popup krishiv.openrgb quick toggle
 
 ## Previews
 
-[Dark editor](../preview.png) · [Light editor](light.png) · [Bar icon sizes](rgb-ring.png) · [Mixer](mixer.png) · [Settings](settings.png) · [Scenes](scenes.png)
+[Marketplace preview](../preview.png) · [Dark editor](dark.png) · [Light editor](light.png) · [Bar icon sizes](rgb-ring.png) · [Mixer](mixer.png) · [Settings](settings.png) · [Scenes](scenes.png)
 
 The dark and light editor images show the plugin QML at 150% scale in an offscreen Qt host with Serpantinum controls and sample devices. Some detail views use substitute shell controls. Actual layouts depend on device capabilities, font and desktop scale. See [what we tested](TESTING.md).

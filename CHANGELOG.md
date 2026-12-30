@@ -2,6 +2,13 @@
 
 [GitHub releases](https://github.com/krishiv2489/serpantinum-openrgb/releases) · [Update an existing installation](docs/SETUP.md#update) · [Verification](docs/TESTING.md)
 
+## 1.0.1
+
+- Use Serpantinum settings rows, quieter section headings and a distinct shuffle button background.
+- Translate the idle duration and show required and optional commands in Settings → Plugins.
+- Space out offline background scans to at most once every 30 seconds after repeated failures. Opening the editor scans immediately.
+- Show dark and light editors side by side in the landscape marketplace preview.
+
 ## 1.0.0
 
 - Add named multi-device scenes with JSON export, validated import and exact LED layouts.
