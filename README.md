@@ -14,7 +14,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="docs/light.png">
-    <img src="preview.png" width="300" alt="OpenRGB editor with a three-LED Logitech mouse following the shell palette in Spectrum mode">
+    <img src="docs/dark.png" width="300" alt="OpenRGB editor with a three-LED Logitech mouse, theme colours and brightness controls">
   </picture>
 </p>
 
@@ -45,6 +45,8 @@ bash setup.sh --dependencies-only
 ~~~
 
 This installs the pinned SDK in your home directory and keeps Serpantinum in charge of updates. See [other distributions, Flatpak and linked checkouts](docs/SETUP.md) for alternative setups.
+
+**Settings → Plugins** lists `python3` as required. The optional commands enable specific features. Use `openrgb` for automatic server startup, `gdbus` for wake events and `loginctl` for the lock rule.
 
 ## Use
 

@@ -66,6 +66,8 @@ An `offline` scan is expected before the first server launch. No permission is g
 
 Allow up to a minute for detection. Choose **Refresh** and verify your device appears. Select it before applying a colour. The initial **All compatible devices** option can affect more than one peripheral. See [startup and recovery](GUIDE.md#automatic-startup) for what happens on wake.
 
+If sync or restore is waiting for the server, background scans retry after 4, 8, 16 and then 30 seconds. Open the editor to scan immediately. While it stays open, failed scans retry every 4 seconds.
+
 ## Update
 
 Check the source first.

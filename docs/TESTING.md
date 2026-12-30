@@ -16,6 +16,8 @@ The Python suite covers inventory, identity and reorder, duplicate and missing d
 
 The 1.0.0 release checks included 67 Python tests, Qt 6.12.1 QML syntax parsing and offscreen dark and light layout checks. Run `python tests/live_popup.py` with PySide6-Essentials installed to check the real popup and controller against SDK stand-ins. This covers target changes, burst coalescing, permission changes, delayed responses and exit completion. It used a substitute shell context, dropdown, input, glass layer and bar host with sample inventory. Qt reported an inherited enabled property warning in upstream Draggable. The full shell and hardware were unavailable.
 
+For 1.0.1 the popup test checks all six settings rows, the shuffle button background, translation of the idle delay and the retry schedule. It advances the retry timer explicitly and also waits for a real timeout during the wake test. The editor and settings screenshots use Serpantinum controls at 150% scale with a substitute theme, glass layer, popup host and sample SDK responses.
+
 ## Live acceptance still required
 
 1. Validate, link and inspect Settings → Plugins for problems. Revoke exec and verify that no new process runs. Restore permission and refresh.
@@ -45,6 +47,7 @@ The automated suite tests a real process replacement using a stand-in CLI, exclu
 4. Stop a managed test instance unexpectedly. Check recovery, repeated failure cutoff and Try again. Revoke permission while starting and during animation.
 5. With restore enabled, paint one LED. Restart with the popup closed and the device unplugged. Connect it and verify only the saved LED is addressed. Repeat with Lights off, a named profile and a group with a missing member. Verify no fallback or profile replay loop.
 6. Suspend and resume with theme Spectrum running and the popup closed. Verify speed, brightness and active limits. Repeat with delayed SDK startup and an unchanged solid colour. Make a different choice during the wake delay and check it wins. Disable follow and restore, then verify wake sends no lighting commands.
+7. With automatic startup off and a saved colour, close the editor and stop the SDK. Check that retry gaps grow to 30 seconds. Reopen the editor and verify an immediate scan. Restart the SDK and confirm recovery on the original device.
 
 ## Maps and groups
 

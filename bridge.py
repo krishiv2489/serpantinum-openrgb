@@ -426,8 +426,8 @@ def main(args):
         client = OpenRGBClient("127.0.0.1", 6742, "Serpantinum", protocol_version=3)
         try:
             if args == ["watch"]:
-                # The idle SDK connection has no outstanding requests. A readable
-                # socket signals a topology change or EOF. Rescan on a new client.
+                # Only inventory events or EOF wake this idle loopback socket.
+                # Rescan using a new SDK client.
                 signal.alarm(0)
                 return {"status": wait_for_inventory(client.comms.sock)}
             return execute(client, args)

@@ -54,7 +54,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: ilyamiro/serpantinum-core
-          ref: 721e2610345499c935ed5fbc9a2aa9c925bdac3c
+          ref: 3019b3a8e2c6348313d4151b3b008bcf46d1a723
           path: core
           persist-credentials: false
       - name: Build Serpantinum's package manager

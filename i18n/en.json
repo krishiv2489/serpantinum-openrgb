@@ -131,6 +131,7 @@
   "sensorError": "A system signal is unavailable. Check battery state, Wayland idle support or loginctl.",
   "maxBrightness": "Maximum brightness",
   "idleDelay": "Idle delay in minutes",
+  "idleMinutes": "{minutes} min",
   "startHour": "Night starts",
   "endHour": "Night ends",
   "sameHours": "Choose different start and end hours.",

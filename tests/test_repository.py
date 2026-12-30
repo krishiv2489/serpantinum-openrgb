@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 import re
+import struct
 import unittest
 from urllib.parse import unquote, urlsplit
 
@@ -15,6 +16,12 @@ def heading_ids(text):
 
 
 class RepositoryTests(unittest.TestCase):
+    def test_program_requirements(self):
+        programs = MANIFEST["programs"]
+        self.assertIn("python3", programs)
+        for name in ("openrgb", "gdbus", "loginctl"):
+            self.assertIn({"name": name, "optional": True}, programs)
+
     def test_manifest_entry_points(self):
         contributions = MANIFEST["contributes"]
         paths = [MANIFEST["main"]]
@@ -43,6 +50,7 @@ class RepositoryTests(unittest.TestCase):
         for setting in MANIFEST["contributes"]["settings"]:
             keys.add(setting["key"] + "Hint")
         self.assertFalse(keys - catalog.keys())
+        self.assertEqual(catalog["idleMinutes"].count("{minutes}"), 1)
 
     def test_relative_links(self):
         docs = [
@@ -67,5 +75,7 @@ class RepositoryTests(unittest.TestCase):
 
     def test_preview(self):
         preview = ROOT / "preview.png"
-        self.assertEqual(preview.read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
+        header = preview.read_bytes()[:24]
+        self.assertEqual(header[:8], b"\x89PNG\r\n\x1a\n")
+        self.assertEqual(struct.unpack(">II", header[16:24]), (1280, 800))
         self.assertLessEqual(preview.stat().st_size, 5 * 1024 * 1024)

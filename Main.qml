@@ -259,6 +259,7 @@ PluginMain {
         if (!initialized) return;
         if (!restoreLast) {
             resumePending = false;
+            restoreDevices = false;
             // Do not mutate the settings object while its binding is evaluating.
             Qt.callLater(() => {
                 if (plugin && !restoreLast) {
@@ -380,10 +381,6 @@ PluginMain {
         if (!previewActive) livePixels = [];
         Qt.callLater(tuneStream);
     }
-    onPanelOpenChanged: {
-        if (!panelOpen && !follow && !resumePending && !restoreDevices) reconnect.stop();
-    }
-
     function setSpeed(value) {
         speed = Math.max(1, Math.min(100, Math.round(value)));
         plugin.setSetting("speed", speed);
@@ -630,7 +627,6 @@ PluginMain {
     }
     onAllowedChanged: {
         if (!allowed) {
-            reconnect.stop();
             haltStream();
             clearIntent();
             scanPending = false;
@@ -705,7 +701,6 @@ PluginMain {
     function stop() {
         clearIntent();
         lastSent = syncProblem = "";
-        if (!panelOpen) reconnect.stop();
         if (follow) {
             follow = null;
             plugin.setSetting("follow", false);
@@ -787,6 +782,13 @@ PluginMain {
     }
 
     function refresh(retry) {
+        // A user action, wake or hardware notification takes priority over a
+        // delayed background scan. The next failure starts at four seconds.
+        reconnect.reset();
+        requestScan(retry);
+    }
+
+    function requestScan(retry) {
         if (!allowed) return;
         if (retry && follow) retrySync = true;
         if (busy) scanPending = true;
@@ -914,16 +916,30 @@ PluginMain {
         }
     }
 
+    readonly property bool canReconnect: allowed && !streamConfig && !server.starting && !server.issue &&
+        (panelOpen || !!follow || resumePending || restoreDevices)
+    onCanReconnectChanged: if (!canReconnect) reconnect.reset()
+
     Timer {
         id: reconnect
-        interval: 4000
-        repeat: false
-        onTriggered: root.refresh(!!root.follow)
+        objectName: "sdkReconnect"
+        readonly property int initialDelay: 4000
+        interval: initialDelay
+        function reset() {
+            stop();
+            interval = initialDelay;
+        }
+        onTriggered: {
+            if (!root.canReconnect || root.busy || root.wanted) return;
+            // Only an elapsed background retry advances the backoff.
+            if (!root.panelOpen) interval = Math.min(30000, interval * 2);
+            root.requestScan(!!root.follow);
+        }
     }
     function nextRequest() {
-        if (["offline","empty","missing","failed"].includes(status) && allowed &&
-                (panelOpen || follow || resumePending || restoreDevices) && !streamConfig && !server.starting && !server.issue) reconnect.restart();
-        else reconnect.stop();
+        if (canReconnect && ["offline","empty","missing","failed"].includes(status))
+            reconnect.restart();
+        else reconnect.reset();
         if (wanted && !send.running) flush();
         if (scanPending && !busy) {
             scanPending = false;

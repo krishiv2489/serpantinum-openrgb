@@ -3,7 +3,7 @@
   "api": 1,
   "id": "krishiv.openrgb",
   "name": "@name",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "@description",
   "authors": ["Krishiv"],
   "license": "MIT",
@@ -11,6 +11,12 @@
   "icon": "󰌶",
   "i18n": "i18n",
   "permissions": ["exec", "system"],
+  "programs": [
+    "python3",
+    { "name": "openrgb", "optional": true },
+    { "name": "gdbus", "optional": true },
+    { "name": "loginctl", "optional": true }
+  ],
   "main": "Main.qml",
   "contributes": {
     "barModules": [
