@@ -3,7 +3,6 @@ from pathlib import Path
 import re
 import struct
 import unittest
-from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = json.loads((ROOT / "serpantinum-plugin.json").read_text())
@@ -53,6 +52,7 @@ class RepositoryTests(unittest.TestCase):
         self.assertEqual(catalog["idleMinutes"].count("{minutes}"), 1)
 
     def test_relative_links(self):
+        """Check literal repository paths and heading IDs, skipping external URLs."""
         docs = [
             *ROOT.glob("*.md"),
             *(ROOT / "docs").rglob("*.md"),
@@ -63,15 +63,16 @@ class RepositoryTests(unittest.TestCase):
             links = re.findall(r"\]\(([^)]+)\)", body)
             links += re.findall(r'\b(?:href|src|srcset)="([^"]+)"', body)
             for link in links:
-                url = urlsplit(link)
-                if url.scheme or url.netloc:
+                if link.startswith("//") or re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", link):
                     continue
                 with self.subTest(document=doc.relative_to(ROOT), link=link):
-                    target = (doc.parent / unquote(url.path)).resolve() if url.path else doc
+                    path, _, heading = link.partition("#")
+                    path = path.partition("?")[0]
+                    target = (doc.parent / path).resolve() if path else doc
                     self.assertTrue(target.is_relative_to(ROOT), link)
                     self.assertTrue(target.exists(), link)
-                    if url.fragment and target.suffix == ".md":
-                        self.assertIn(unquote(url.fragment), set(heading_ids(target.read_text())))
+                    if heading and target.suffix == ".md":
+                        self.assertIn(heading, set(heading_ids(target.read_text())))
 
     def test_preview(self):
         preview = ROOT / "preview.png"
