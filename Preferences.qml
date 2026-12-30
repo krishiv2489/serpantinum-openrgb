@@ -39,11 +39,11 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.fillHeight: true
         contentWidth: width
-        contentHeight: content.implicitHeight
+        contentHeight: settingsColumn.implicitHeight
         boundsBehavior: Flickable.StopAtBounds
         clip: true
         ColumnLayout {
-            id: content
+            id: settingsColumn
             width: scroll.width - page.s(7)
             spacing: page.s(14)
             ColumnLayout {
@@ -141,7 +141,7 @@ ColumnLayout {
                                 }
                                 onActiveFocusChanged: {
                                     if (!activeFocus) return;
-                                    const top = entry.mapToItem(content, 0, 0).y;
+                                    const top = entry.mapToItem(settingsColumn, 0, 0).y;
                                     const bottom = top + entry.height;
                                     if (top < scroll.contentY) scroll.contentY = top;
                                     else if (bottom > scroll.contentY + scroll.height)

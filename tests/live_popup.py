@@ -294,6 +294,13 @@ for key in ("autoStart", "restoreLast", "livePreview", "reduceMotion", "preferHs
     row = find(r, "row_" + key)
     assert row.property("searchable") is False and row.property("stackBelowWidth") == 0, key
     assert row.property("wrapText") and row.property("title") and row.property("description"), key
+for key in ("reduceMotion", "autoStart"):
+    switch = find(r, "pref_" + key)
+    switch.forceActiveFocus()
+    QTest.qWait(40)
+    row = find(r, "row_" + key)
+    top = row.mapToItem(scroll, QPointF(0, 0)).y()
+    assert -1 <= top and top + row.height() <= scroll.height() + 1, key
 for key, default in [("restoreLast", True), ("livePreview", True), ("reduceMotion", False),
                      ("preferHsv", False), ("tint", True)]:
     switch = find(r, "pref_" + key)
