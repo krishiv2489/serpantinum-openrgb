@@ -60,7 +60,9 @@ jobs:
       - name: Build Serpantinum's package manager
         run: cargo build --locked --manifest-path core/Cargo.toml
       - name: Validate and link in a disposable data directory
+        shell: bash
         run: |
           export XDG_DATA_HOME="$RUNNER_TEMP/data" XDG_STATE_HOME="$RUNNER_TEMP/state" XDG_CONFIG_HOME="$RUNNER_TEMP/config"
-          core/target/debug/serpantinum-core plugins validate "$PWD/plugin"
+          core/target/debug/serpantinum-core plugins validate "$PWD/plugin" | tee "$RUNNER_TEMP/validation.json"
+          jq -e '.ok and .errors == [] and .warnings == []' "$RUNNER_TEMP/validation.json"
           core/target/debug/serpantinum-core plugins link "$PWD/plugin"

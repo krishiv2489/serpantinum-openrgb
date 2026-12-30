@@ -901,8 +901,11 @@ synced.engine().addImportPath(str(p))
 synced.setSource(QUrl.fromLocalFile(str(p / "Synced.qml")))
 assert not synced.errors()
 theme = synced.rootObject()
-QTest.qWait(250)
+# Let the initial theme debounce finish while offline. An editor refresh
+# before the first retry must still restart the saved effect.
+QTest.qWait(850)
 assert theme.property("syncing") and theme.property("stateText") == "offline"
+assert theme.findChild(QObject, "sdkReconnect").property("running")
 theme.setProperty("scanStatus", "ready")
 theme.setup()
 QTest.qWait(850)

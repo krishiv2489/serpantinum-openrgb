@@ -783,9 +783,10 @@ PluginMain {
 
     function refresh(retry) {
         // A user action, wake or hardware notification takes priority over a
-        // delayed background scan. The next failure starts at four seconds.
+        // delayed scan. Keep the pending theme sync if this scan recovers.
+        const recovering = reconnect.running;
         reconnect.reset();
-        requestScan(retry);
+        requestScan(retry || recovering);
     }
 
     function requestScan(retry) {
