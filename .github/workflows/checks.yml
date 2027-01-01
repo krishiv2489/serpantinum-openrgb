@@ -18,7 +18,7 @@ jobs:
       matrix:
         python: ["3.11", "3.13", "3.14"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: actions/setup-python@v7
@@ -47,11 +47,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
           path: plugin
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: ilyamiro/serpantinum-core
           ref: 3019b3a8e2c6348313d4151b3b008bcf46d1a723
